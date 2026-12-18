@@ -3,7 +3,7 @@
   display: inline-block;
   font-size: var(--fs-sm);
   font-weight: 700;
-  color: var(--color-accent);
+  color: var(--color-primary);
   margin-bottom: var(--space-sm);
 }
 
@@ -141,6 +141,10 @@
   margin-top: var(--space-md);
 }
 
+.business-panel .tag-list {
+  margin-top: var(--space-md);
+}
+
 /* ===== CTA final ===== */
 .cta-final {
   border-radius: var(--radius-lg);
@@ -186,4 +190,24 @@
 .cta-final .btn--secondary:hover,
 .cta-final .btn--secondary:focus-visible {
   background: color-mix(in srgb, #ffffff 15%, transparent);
+}
+
+.legal-copy {
+  max-width: var(--measure);
+}
+
+.legal-copy h2 {
+  margin-top: var(--space-lg);
+}
+
+.legal-copy p,
+.privacy-control {
+  margin-top: var(--space-sm);
+}
+
+.privacy-control__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  margin-top: var(--space-2xs);
 }

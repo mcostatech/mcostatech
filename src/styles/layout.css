@@ -133,19 +133,6 @@
   }
 }
 
-/* ===== Contato ===== */
-.contact-grid {
-  display: grid;
-  gap: var(--space-lg);
-}
-
-@media (min-width: 900px) {
-  .contact-grid {
-    grid-template-columns: 0.9fr 1.1fr;
-    align-items: start;
-  }
-}
-
 /* ===== Footer ===== */
 .site-footer {
   border-top: var(--border-thin);
@@ -170,6 +157,18 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm) var(--space-md);
+}
+
+.site-footer__slogan {
+  color: var(--color-text-muted);
+  font-size: var(--fs-sm);
+  margin-top: var(--space-2xs);
+}
+
+.site-footer__credits {
+  margin-top: var(--space-md);
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
 }
 
 /* Reserva espaço para a barra fixa mobile não sobrepor o rodapé/formulário */

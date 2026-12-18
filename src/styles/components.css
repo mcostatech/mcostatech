@@ -90,18 +90,6 @@
   height: 1.15rem;
 }
 
-.theme-toggle .icon-moon {
-  display: none;
-}
-
-[data-theme="dark"] .theme-toggle .icon-sun {
-  display: none;
-}
-
-[data-theme="dark"] .theme-toggle .icon-moon {
-  display: block;
-}
-
 /* ===== Botão hambúrguer ===== */
 .nav-toggle {
   display: grid;
@@ -181,6 +169,10 @@
   opacity: 1;
   visibility: visible;
   transform: translateY(0);
+}
+
+.mobile-nav[data-open="false"] {
+  pointer-events: none;
 }
 
 .mobile-nav ul {
@@ -383,6 +375,12 @@
   background: var(--color-accent);
 }
 
+@media (max-width: 380px) {
+  .service-card {
+    overflow-wrap: anywhere;
+  }
+}
+
 /* ===== Timeline "Como funciona" ===== */
 .process-step {
   flex: 1;
@@ -445,13 +443,8 @@
   font-size: var(--fs-sm);
 }
 
-/* ===== Avaliações (placeholder honesto) ===== */
-.reviews-placeholder {
-  text-align: center;
-  padding: var(--space-xl) var(--space-md);
-  border: 1px dashed var(--color-border);
-  border-radius: var(--radius-md);
-  color: var(--color-text-muted);
+.review-list {
+  margin-bottom: var(--space-md);
 }
 
 /* ===== Accordion FAQ ===== */
@@ -464,12 +457,21 @@
 }
 
 .accordion-trigger {
+  display: block;
+  cursor: pointer;
+  padding: var(--space-sm) 0;
+}
+
+.accordion-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.accordion-trigger h3 {
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  padding: var(--space-sm) 0;
   text-align: left;
   font-family: var(--font-display);
   font-weight: 700;
@@ -485,14 +487,28 @@
   transition: transform var(--duration-base) var(--ease-out);
 }
 
-.accordion-trigger[aria-expanded="true"] .accordion-trigger__icon {
+.accordion-item[open] .accordion-trigger__icon {
   transform: rotate(45deg);
 }
 
 .accordion-panel {
+  min-height: 0;
   overflow: hidden;
-  height: 0;
-  transition: height var(--duration-base) var(--ease-out);
+}
+
+/* O FAQ mantém a abertura nativa onde a transição ainda não é suportada. */
+@supports selector(details::details-content) {
+  .accordion-item::details-content {
+    display: grid;
+    grid-template-rows: 0fr;
+    overflow: hidden;
+    transition: grid-template-rows var(--duration-base) var(--ease-out),
+      content-visibility var(--duration-base) allow-discrete;
+  }
+
+  .accordion-item[open]::details-content {
+    grid-template-rows: 1fr;
+  }
 }
 
 .accordion-panel__inner {
@@ -501,71 +517,21 @@
   max-width: var(--measure);
 }
 
-/* ===== Formulário de contato ===== */
-.form-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3xs);
-  margin-bottom: var(--space-sm);
-}
-
-.form-field label {
-  font-size: var(--fs-sm);
-  font-weight: 600;
-}
-
-.form-field input,
-.form-field select,
-.form-field textarea {
-  padding: 0.75rem 0.9rem;
-  border-radius: var(--radius-sm);
-  border: var(--border-thin);
-  background: var(--color-surface);
-  color: var(--color-text);
-}
-
-.form-field textarea {
-  resize: vertical;
-  min-height: 7rem;
-}
-
-.form-field input:invalid[data-touched="true"],
-.form-field textarea:invalid[data-touched="true"] {
-  border-color: #e5484d;
-}
-
-.form-field__error {
-  min-height: 1.1em;
-  font-size: var(--fs-xs);
-  color: #e5484d;
-}
-
-.form-status {
-  margin-top: var(--space-sm);
-  font-size: var(--fs-sm);
-  border-radius: var(--radius-sm);
-  padding: var(--space-xs) var(--space-sm);
-}
-
-.form-status[data-state="success"] {
-  background: color-mix(in srgb, #17c964 18%, transparent);
-  color: #0f8a45;
-}
-
-.form-status[data-state="error"] {
-  background: color-mix(in srgb, #e5484d 15%, transparent);
-  color: #c53030;
-}
-
-.form-status:empty {
-  display: none;
-}
-
 /* ===== Contatos rápidos ===== */
 .contact-channels {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: var(--space-sm);
+}
+
+@media (min-width: 640px) {
+  .contact-channels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.text-link {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .contact-channel {
@@ -638,19 +604,18 @@
 
 /* ===== Elementos que revelam ao rolar (sutil, uma vez) ===== */
 .reveal {
-  opacity: 0;
-  transform: translateY(14px);
   transition: opacity var(--duration-slow) var(--ease-out),
     transform var(--duration-slow) var(--ease-out);
 }
 
-.reveal.is-visible {
-  opacity: 1;
-  transform: none;
+.reveal.reveal-pending:not(:focus-within) {
+  opacity: 0;
+  transform: translateY(14px);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .reveal {
+  .reveal,
+  .reveal.reveal-pending:not(:focus-within) {
     opacity: 1;
     transform: none;
     transition: none;

@@ -96,12 +96,26 @@ p {
   border: 0;
 }
 
+.show-on-dark {
+  display: none;
+}
+
 [data-theme="dark"] .show-on-light {
   display: none;
 }
 
-:root:not([data-theme="dark"]) .show-on-dark {
-  display: none;
+[data-theme="dark"] .show-on-dark {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .show-on-light {
+    display: none;
+  }
+
+  :root:not([data-theme="light"]) .show-on-dark {
+    display: block;
+  }
 }
 
 /* ===== Skip link ===== */
