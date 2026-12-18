@@ -44,7 +44,7 @@ O cadastro manual aceita tipo, fabricante, modelo, série, processador, memória
 
 O cliente verifica os seis primeiros dígitos do CPF ou os seis últimos do WhatsApp cadastrado. A sessão fica restrita à ordem. Aprovar ou recusar orçamento exige o código temporário separado, além da confirmação da versão e dos termos.
 
-O arquivo `.env.example` lista as variáveis públicas e a credencial técnica exclusiva do servidor. O GA4 só é carregado na página inicial após aceite. O domínio canônico é `https://mcostatech.com.br/`. A imagem social está em `public/assets/social-preview.png`.
+O arquivo `.env.example` lista as variáveis públicas e as credenciais técnicas exclusivas do servidor. O GA4 só é carregado na página inicial após aceite. Ele registra uma visualização por documento e os eventos de interesse e contato descritos no [guia de configuração](docs/CONFIGURACAO-EXTERNA.md#ga4). O domínio canônico é `https://mcostatech.com.br/`. A imagem social está em `public/assets/social-preview.png`.
 
 ## Documentação
 
@@ -54,4 +54,4 @@ O arquivo `.env.example` lista as variáveis públicas e a credencial técnica e
 - [Configuração externa acompanhada](docs/CONFIGURACAO-EXTERNA.md), [auditoria da v2.0](docs/ENTREGA.md#auditoria-final-da-v20) e [preparação para publicação](docs/PUBLICACAO.md)
 - [Preview protegido na Vercel](docs/PREVIEW-VERCEL.md)
 
-Vercel permanece como hospedagem planejada. A avaliação da Cloudflare foi adiada.
+A publicação depende de uma hospedagem compatível com o uso comercial. O [checklist de compatibilidade da Cloudflare](docs/DEPLOY.md#compatibilidade-para-uma-eventual-migração) está disponível para avaliação futura.

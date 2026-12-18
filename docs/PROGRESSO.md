@@ -41,3 +41,31 @@ Em 18/12/2026, a busca automática de especificações foi registrada como cance
 O Chrome conectado ao `mcostatech-dev` completou sete grupos de verificações com dados fictícios. O histórico confirmou as migrations 001 a 009. O SQL de refinamento foi executado em desenvolvimento e as fixtures SQL foram revertidas. A auditoria local registrou oito testes de regras e nove testes de navegador aprovados. Consulte [resultados e evidências](TESTES.md#auditoria-final-da-v20).
 
 O responsável confirmou que o envio da branch de trabalho fica fora do deploy automático. URL e chave publicável de produção foram guardadas em arquivo local ignorado. As demais configurações de produção, os textos comerciais e a decisão de liberação seguem conforme [PUBLICACAO.md](PUBLICACAO.md).
+
+## Pré-verificação do Supabase de produção
+
+- A Supabase CLI 3.7.0 confirmou `mcostatech-prod`, região `ca-central-1`, ativo. O catálogo mostrou PostgreSQL 17.12 com `pgcrypto` instalado, Auth disponível e nenhum objeto operacional nos esquemas `public` e `private`. O usuário de Auth indicado foi encontrado com e-mail confirmado. O vínculo em `public.administrators` depende da aplicação do esquema.
+- O histórico remoto está vazio. A simulação, com referência explícita, listou as migrations 001 a 009 em ordem, sem seeds nem papéis adicionais. A aplicação aguarda autorização específica. O dry-run compara o histórico e a fila de arquivos.
+- O Auth respondeu HTTP 200 com provedor de e-mail ativo, login anônimo desabilitado e cadastro público habilitado. A simulação de configuração incluiu o callback oficial. Site URL, limites e SMTP completo ainda carecem de confirmação. O cadastro público deve ser desabilitado antes da publicação.
+- O DNS público confirmou nameservers da Vercel, os dois CNAME de envio e a presença de TXT de verificação do Google. A verificação no painel do Resend e a titularidade no Search Console aguardam confirmação nos respectivos serviços.
+- `.env.local` e `.env.production.settings` permanecem ignorados e apontam para projetos diferentes. A cópia local de produção contém a URL e a chave publicável. Credenciais técnicas, valores do painel da Vercel e entrega de e-mail de produção seguem pendentes de verificação.
+
+## Migrations de produção
+
+- Após autorização específica, a Supabase CLI 3.7.0 reapresentou as nove versões no dry-run e aplicou 001 a 009 exclusivamente em `mcostatech-prod`. O histórico posterior corresponde aos nove arquivos locais. A aplicação excluiu seeds, papéis adicionais e alterações no Vault.
+- O catálogo confirmou 12 tabelas públicas com RLS, 22 políticas de perfil ativo, seis tabelas privadas, 18 chaves estrangeiras, 101 constraints e 40 índices válidos. Sete RPCs estão disponíveis a `anon` e as 12 tabelas públicas rejeitaram a consulta direta pela API com HTTP 401 e código `42501`.
+- Nesta rodada, o usuário de Auth com e-mail confirmado foi preservado e as tabelas operacionais verificadas começaram vazias, incluindo perfis administrativos e o hash do gateway.
+
+## Provisionamento do Auth e do gateway em produção
+
+- Após autorização específica, a CLI alterou somente `auth.enable_signup` em `mcostatech-prod`. O endpoint público do Auth retornou HTTP 200 com cadastro público e login anônimo desabilitados e provedor de e-mail habilitado.
+- O usuário de Auth confirmado foi vinculado como administrador ativo, com o nome operacional Matheus Costa. O banco tem um perfil administrativo e zero ordens de serviço após a validação.
+- O segredo exclusivo do gateway foi guardado no arquivo local ignorado `.env.production.settings`, com permissões restritas no Windows. O banco tem apenas o digest SHA-256, conferido em consulta somente leitura. O `.env.local` de desenvolvimento foi preservado.
+- A configuração remota confirmou Site URL, callback, SMTP habilitado, host `smtp.resend.com`, porta 465, usuário `resend`, remetente `no-reply@mail.mcostatech.com.br` e nome MCosta Tech. A entrega de recuperação por e-mail ainda precisa de teste real.
+
+## Preparação da medição e da hospedagem
+
+- O responsável confirmou o cadastro de `MCOSTA_TRACKING_ENCRYPTION_KEY` no ambiente **Production** da Vercel. A chave existente foi preservada. O formato e a separação em relação a desenvolvimento não foram conferidos no painel.
+- O ID oficial do GA4 e `MCOSTA_AUTH_ORIGIN` foram preparados na configuração local ignorada. A landing passou a registrar uma visualização consentida por documento, preservando os eventos de contato e usando apenas a URL canônica nas chamadas. O teste do fluxo real do Google Analytics e a confirmação de todas as variáveis no painel da Vercel seguem pendentes.
+- A documentação passou a indicar a Vercel como DNS autoritativo no roteiro do Search Console. Também registra backup lógico e restauração isolada no Supabase Free e os requisitos para uma avaliação futura da Cloudflare.
+- A rodada registrou instalação limpa, lint, TypeScript, oito testes de regras, nove testes de navegador e build aprovados. A verificação de catálogo foi repetida em modo somente leitura no Supabase de desenvolvimento. Veja [resultados](TESTES.md#medição-consentida-e-revalidação).
