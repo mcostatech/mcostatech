@@ -1,0 +1,151 @@
+-- Execute somente no projeto de desenvolvimento. A subtransação desfaz as fixtures.
+do $refinamento$
+declare
+  actor uuid;
+  request_id uuid := gen_random_uuid();
+  id_a uuid;
+  id_b uuid;
+  id_c uuid;
+  owner_a uuid;
+  machine_a uuid;
+  machine_c uuid;
+  code_a text := encode(extensions.gen_random_bytes(18), 'hex');
+  code_b text := encode(extensions.gen_random_bytes(18), 'hex');
+  code_c text := encode(extensions.gen_random_bytes(18), 'hex');
+  gateway text := encode(extensions.gen_random_bytes(32), 'hex');
+  origin_a text := encode(extensions.gen_random_bytes(32), 'hex');
+  origin_b text := encode(extensions.gen_random_bytes(32), 'hex');
+  digest_a text := encode(extensions.digest(code_a, 'sha256'), 'hex');
+  digest_b text := encode(extensions.digest(code_b, 'sha256'), 'hex');
+  digest_c text := encode(extensions.digest(code_c, 'sha256'), 'hex');
+  sealed text := 'v1.' || repeat('a', 16) || '.' || repeat('a', 22) || '.' || repeat('a', 48);
+  new_customer jsonb := '{"name":"Cliente fictício de teste","phone":"(11) 99903-8155","cpf":"01234567890"}';
+  new_machine jsonb := '{"kind":"Notebook","brand":"Marca fictícia","model":"Modelo fictício","technical_specs":"RAM fictícia"}';
+  intake jsonb := '{"problem":"Dados internos fictícios","damage":"Avaria fictícia","accessories":"Carregador fictício","received_on":"2026-12-17"}';
+  response jsonb;
+  snapshot jsonb;
+  short_session text;
+  long_session text;
+  blocked_before timestamptz;
+  terms_id uuid;
+  terms_version int;
+  decision_code text;
+begin
+  perform set_config('plpgsql.check_asserts', 'on', true);
+  perform set_config('lock_timeout', '1500ms', true);
+  select id into strict actor from public.administrators where active order by created_at limit 1;
+  begin
+    update private.tracking_gateway set secret_digest = extensions.digest(gateway, 'sha256') where id;
+    assert found, 'credencial técnica de desenvolvimento ausente';
+    assert not has_function_privilege('anon', 'public.mct_open_tracking(text,text,text)', 'execute'), 'acesso antigo continua permitido';
+    assert not has_table_privilege('anon','public.customers','SELECT'), 'acesso direto ao cliente';
+    assert not has_table_privilege('authenticated','private.tracking_attempts','SELECT'), 'contador visível';
+    assert not has_function_privilege('authenticated', 'public.mct_rotate_tracking(uuid,timestamptz,boolean)', 'execute'), 'rotação antiga permitida';
+
+    perform set_config('request.jwt.claim.sub', actor::text, true);
+    set local role authenticated;
+    id_a := public.mct_open_service_order(request_id,null,null,new_customer,new_machine,intake,digest_a,sealed,true);
+    select customer_id,equipment_id into strict owner_a,machine_a from public.service_orders where id=id_a;
+    assert public.mct_open_service_order(request_id,null,null,new_customer,new_machine,intake,digest_b,sealed,true)=id_a,
+      'a repetição da mesma abertura duplicou a ordem';
+    assert exists(select from public.order_history where order_id=id_a and next_status='recebido'), 'histórico inicial ausente';
+    assert exists(select from public.service_orders where id=id_a and intake_damage='Avaria fictícia'
+      and status='recebido' and (received_at at time zone 'America/Sao_Paulo')::date='2026-12-17'), 'recebimento incompleto';
+    id_b := public.mct_open_service_order(gen_random_uuid(),owner_a,machine_a,null,null,intake,digest_b,sealed,false);
+    id_c := public.mct_open_service_order(gen_random_uuid(),owner_a,null,null,new_machine,intake,digest_c,sealed,false);
+    select equipment_id into strict machine_c from public.service_orders where id=id_c;
+    assert id_a<>id_b and id_b<>id_c and machine_a<>machine_c, 'combinações de cadastro inconsistentes';
+    assert (public.mct_find_order_customers('012.345.678-90')->0->>'id')=owner_a::text, 'pesquisa por CPF falhou';
+    assert exists(select from jsonb_array_elements(public.mct_find_order_customers('+55 (11) 99903-8155')) as c
+      where c->>'id'=owner_a::text and c->>'phoneHint' like '%8155'), 'pesquisa por telefone falhou';
+    begin
+      perform public.mct_open_service_order(gen_random_uuid(),null,null,new_customer,new_machine,intake,digest_a,sealed,false);
+      raise exception 'duplicidade sem confirmação permitida';
+    exception when raise_exception then
+      if sqlerrm <> 'possible_customer_duplicate' then raise; end if;
+    end;
+    begin
+      perform public.mct_open_service_order(gen_random_uuid(),null,machine_a,
+        new_customer || '{"name":"Cadastro que deve ser revertido"}',null,intake,digest_a,sealed,true);
+      raise exception 'equipamento de outro cliente aceito';
+    exception when foreign_key_violation then null;
+    end;
+    assert not exists(select from public.customers where name='Cadastro que deve ser revertido'), 'cadastro parcial permaneceu';
+
+    perform public.mct_change_status(id_a,'em_diagnostico',null,null);
+    terms_version := public.mct_publish_terms('Termos fictícios', 'Texto fictício de teste.');
+    select id into strict terms_id from public.service_terms where version=terms_version;
+    perform public.mct_issue_quote(id_a,null,null,'[{"kind":"servico","description":"Serviço fictício","quantity":1,"unit_cents":1000}]',0,terms_id);
+    decision_code := public.mct_rotate_decision(id_a,false);
+    assert public.mct_tracking_admin(id_a)->>'sealed'=sealed, 'código mudou depois do status ou orçamento';
+    reset role;
+    update private.tracking_credentials set sealed_code=null, expires_at=now()+interval '1 day' where order_id=id_c;
+    set local role authenticated;
+    assert not public.mct_preserve_tracking(id_c,digest_a,sealed), 'compatibilidade aceitou outro hash';
+    assert public.mct_preserve_tracking(id_c,digest_c,sealed), 'compatibilidade não preservou o código original';
+    assert public.mct_tracking_admin(id_c)->>'expiresAt' is null, 'código original confirmado permaneceu temporário';
+    reset role;
+
+    perform set_config('request.jwt.claim.sub', '', true);
+    set local role anon;
+    assert public.mct_portal_snapshot(code_a,gateway) is null, 'o código liberou dados antes da verificação';
+    assert public.mct_verify_tracking(code_a,'',false,origin_a,gateway)->>'session' is null, 'campo vazio aceito';
+    assert public.mct_verify_tracking(code_a,'1ab!66',false,origin_a,gateway)->>'session' is null, 'caracteres não numéricos aceitos';
+    assert public.mct_verify_tracking(repeat('a',36),'038155',false,origin_a,gateway)->>'session' is null, 'código inválido aceito';
+    short_session := public.mct_verify_tracking(code_a,'012345',false,origin_a,gateway)->>'session';
+    long_session := public.mct_verify_tracking(code_b,'038155',true,origin_b,gateway)->>'session';
+    assert short_session is not null and long_session is not null, 'dados corretos com zero à esquerda foram recusados';
+    assert public.mct_resume_tracking(code_b,long_session,gateway) is true, 'dispositivo lembrado não retomou';
+    assert public.mct_resume_tracking(code_a,long_session,gateway) is false, 'sessão lembrada aceitou outra ordem';
+    assert public.mct_resume_tracking(code_a,short_session,gateway) is false, 'sessão curta tratada como lembrada';
+    snapshot := public.mct_portal_snapshot(short_session,gateway);
+    assert snapshot is not null and snapshot::text !~ '01234567890|5511999038155|Dados internos fictícios', 'projeção expôs dados de verificação';
+    assert (public.mct_portal_snapshot(long_session,gateway)->>'number') <> (snapshot->>'number'), 'sessões retornaram a mesma ordem';
+    assert not public.mct_decide_portal(short_session,code_a,1,terms_version,'aprovado',origin_a,gateway), 'rastreamento aprovou orçamento';
+    assert public.mct_decide_portal(short_session,decision_code,1,terms_version,'aprovado',origin_a,gateway), 'decisão independente falhou';
+    for i in 1..5 loop
+      response := public.mct_verify_tracking(code_a,'999998',false,origin_a,gateway);
+      assert response->>'session' is null;
+      assert (response->>'retryAfter')::int = case when i=5 then 900 else 0 end, 'contagem de cinco tentativas divergente';
+    end loop;
+    assert public.mct_verify_tracking(code_a,'012345',false,origin_a,gateway)->>'session' is null, 'bloqueio foi ignorado';
+    assert public.mct_verify_tracking(code_a,'012345',false,origin_b,gateway)->>'session' is not null, 'bloqueio atingiu outra origem';
+    reset role;
+    select a.blocked_until into strict blocked_before from private.tracking_attempts a
+      where a.bucket=encode(extensions.hmac(origin_a || digest_a, gateway, 'sha256'), 'hex');
+    assert blocked_before > now(), 'bloqueio não persistiu';
+    update private.tracking_attempts set blocked_until=now()-interval '1 second'
+      where bucket=encode(extensions.hmac(origin_a || digest_a, gateway, 'sha256'), 'hex');
+    update public.customers set cpf=null where id=owner_a;
+    assert exists(select from private.tracking_sessions where secret_digest=extensions.digest(long_session,'sha256')
+      and expires_at=verified_at+interval '30 days'), 'validade estendida divergente';
+    assert exists(select from private.tracking_sessions where secret_digest=extensions.digest(short_session,'sha256')
+      and expires_at=verified_at+interval '30 minutes'), 'validade curta divergente';
+    update private.tracking_sessions set expires_at=now()-interval '1 second'
+      where secret_digest=extensions.digest(short_session,'sha256');
+    set local role anon;
+    assert public.mct_verify_tracking(code_b,'012345',false,origin_a,gateway)->>'session' is null, 'CPF ausente aceito';
+    for i in 1..5 loop
+      response := public.mct_verify_tracking(code_a,'999998',false,origin_a,gateway);
+      assert response->>'session' is null;
+      assert (response->>'retryAfter')::int = case when i=5 then 1800 else 0 end, 'bloqueio progressivo divergente';
+    end loop;
+    assert public.mct_portal_snapshot(short_session,gateway) is null, 'sessão expirada continuou ativa';
+    perform public.mct_close_tracking(long_session,gateway);
+    assert public.mct_portal_snapshot(long_session,gateway) is null, 'encerramento não invalidou sessão';
+    long_session := public.mct_verify_tracking(code_b,'038155',true,origin_b,gateway)->>'session';
+    assert long_session is not null, 'nova sessão lembrada indisponível';
+    reset role;
+    perform set_config('request.jwt.claim.sub', actor::text, true);
+    set local role authenticated;
+    assert public.mct_block_tracking(id_b,'Incidente fictício'), 'bloqueio excepcional falhou';
+    reset role;
+    set local role anon;
+    assert public.mct_portal_snapshot(long_session,gateway) is null, 'bloqueio excepcional manteve sessão';
+    raise sqlstate 'MC001' using message='Fixtures validadas e revertidas';
+  exception when sqlstate 'MC001' then null;
+  end;
+  assert not exists(select from public.service_orders where id=id_a), 'fixture permaneceu no banco';
+  assert not private.valid_gateway(gateway), 'digest sintético permaneceu no banco';
+end
+$refinamento$;
