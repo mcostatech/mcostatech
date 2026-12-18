@@ -30,7 +30,8 @@ export default function PrivacyPage() {
       <h2>Preferências e medição</h2>
       <p>O navegador guarda sua escolha de tema. Quando a medição estiver
         configurada, o Google Analytics só é carregado na página inicial após
-        aceite. A medição conta interações com os canais de atendimento. Você
+        aceite. A medição conta visualizações da página inicial e interações
+        com os serviços e canais de atendimento. Você
         pode recusar ou alterar a preferência no rodapé da página inicial.</p>
       <h2>Solicitações sobre seus dados</h2>
       <p>Para solicitar informações, correção ou exclusão, escreva para{" "}

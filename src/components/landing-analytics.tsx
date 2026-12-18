@@ -5,6 +5,9 @@ import { analyticsConsentKey, conversion } from "../lib/analytics";
 import { siteUrl } from "../lib/contact";
 
 type Preference = "granted" | "denied";
+const viewedStreams = new Set<string>();
+const landingPage = { page_location: siteUrl, page_referrer: "" };
+
 declare global {
   interface Window {
     dataLayer?: unknown[];
@@ -29,8 +32,11 @@ export function LandingAnalytics({ measurementId }: { measurementId: string }) {
 
   useEffect(() => {
     // Lê a preferência depois da hidratação, desde que o navegador permita armazenamento.
-    const syncPreference = () => {
-      setPreference(readConsent());
+    const syncPreference = (event?: StorageEvent) => {
+      if (event?.key && event.key !== analyticsConsentKey) return;
+      const saved = readConsent();
+      if (saved !== "granted") window[`ga-disable-${measurementId}`] = true;
+      setPreference(saved);
       setReady(true);
     };
     const timer = window.setTimeout(syncPreference, 0);
@@ -39,7 +45,7 @@ export function LandingAnalytics({ measurementId }: { measurementId: string }) {
       window.clearTimeout(timer);
       window.removeEventListener("storage", syncPreference);
     };
-  }, []);
+  }, [measurementId]);
 
   useEffect(() => {
     if (preference !== "granted" || location.pathname !== "/") return;
@@ -58,13 +64,20 @@ export function LandingAnalytics({ measurementId }: { measurementId: string }) {
         send_page_view: false,
         allow_google_signals: false,
         allow_ad_personalization_signals: false,
-        page_location: siteUrl,
-        page_referrer: "",
+        ...landingPage,
       });
       const tag = document.createElement("script");
       tag.async = true;
+      tag.referrerPolicy = "no-referrer";
       tag.src = `https://www.googletagmanager.com/gtag/js?id=${measurementId}`;
       document.head.append(tag);
+    }
+
+    const pageParameters = { ...landingPage, send_to: measurementId };
+    // Um novo aceite após a revogação não reinicia a visualização deste documento.
+    if (!viewedStreams.has(measurementId)) {
+      viewedStreams.add(measurementId);
+      browser.gtag("event", "page_view", pageParameters);
     }
 
     function recordClick(event: MouseEvent) {
@@ -73,7 +86,7 @@ export function LandingAnalytics({ measurementId }: { measurementId: string }) {
       if (!link || !link.getAttribute("href") || link.getAttribute("href")?.startsWith("#")) return;
       const section = link.closest("section")?.id ?? (link.closest("footer") ? "rodape" : undefined);
       const hit = conversion(link.dataset.event, section, link.dataset.service);
-      if (hit) browser.gtag?.("event", hit.event, { ...hit.parameters, send_to: measurementId });
+      if (hit) browser.gtag?.("event", hit.event, { ...pageParameters, ...hit.parameters });
     }
     document.addEventListener("click", recordClick);
     return () => {
@@ -85,12 +98,13 @@ export function LandingAnalytics({ measurementId }: { measurementId: string }) {
   function choose(value: Preference) {
     if (value === "denied") {
       window[`ga-disable-${measurementId}`] = true;
+      const domain = new URL(siteUrl).hostname;
       for (const entry of document.cookie.split(";")) {
         const name = entry.trim().split("=")[0];
         if (!/^_ga(?:_[A-Z0-9]+)?$/i.test(name)) continue;
         document.cookie = `${name}=; Max-Age=0; Path=/`;
-        if (location.hostname.endsWith("mcostatech.com.br")) {
-          document.cookie = `${name}=; Max-Age=0; Path=/; Domain=mcostatech.com.br`;
+        if (location.hostname === domain || location.hostname.endsWith(`.${domain}`)) {
+          document.cookie = `${name}=; Max-Age=0; Path=/; Domain=${domain}`;
         }
       }
     }
@@ -110,7 +124,7 @@ export function LandingAnalytics({ measurementId }: { measurementId: string }) {
         <button className="text-link" type="button" onClick={() => setEditing(true)}>Preferências de medição</button>
       ) : (
         <section aria-label="Preferências de medição">
-          <p>Com sua autorização, usamos o Google Analytics para contar interações com os canais de atendimento.</p>
+          <p>Com sua autorização, usamos o Google Analytics para contar visitas à página inicial e interações com os serviços e canais de atendimento.</p>
           <p><a className="text-link" href="/privacidade">Como tratamos os dados</a></p>
           <div className="privacy-control__actions">
             <button className="btn btn--secondary btn--sm" type="button" onClick={() => choose("granted")}>Aceitar medição</button>
