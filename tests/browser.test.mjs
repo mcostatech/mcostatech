@@ -199,9 +199,14 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
     browser = await chromium.launch({ executablePath: browserPath, headless: true });
     console.log("Navegador", browser.version());
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
-    await context.route("https://www.googletagmanager.com/**", (route) => route.fulfill({
-      status: 200, contentType: "application/javascript", body: "/* teste isolado de consentimento */",
-    }));
+    const analyticsRequests = [];
+    await context.route(/^https:\/\/(?:www\.googletagmanager\.com|[^/]+\.google-analytics\.com)\//, (route) => {
+      const url = new URL(route.request().url());
+      analyticsRequests.push(url);
+      return route.fulfill({
+        status: 200, contentType: "application/javascript", body: "/* teste isolado de consentimento */",
+      });
+    });
     const page = await context.newPage();
     const hydration = [];
     page.on("pageerror", (error) => hydration.push(error.message));
@@ -213,6 +218,8 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
       assert.match(html, /rel="canonical" href="https:\/\/mcostatech\.com\.br\//);
       assert.match(html, /Manuten.*Computadores em Sorocaba/);
       assert.match(html, /https:\/\/wa\.me\/5551997783444/);
+      assert.match(html, /property="og:image" content="https:\/\/mcostatech\.com\.br\/assets\/social-preview\.png"/);
+      assert.match(html, /<script type="application\/ld\+json">[^<]*"@type":"LocalBusiness"/);
       const image = await fetch(app.origin + "/assets/social-preview.png");
       assert.equal(image.status, 200);
       assert.match(image.headers.get("content-type"), /image\/png/);
@@ -222,12 +229,19 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
       const sitemap = await fetch(app.origin + "/sitemap.xml").then((r) => r.text());
       assert.match(sitemap, /<loc>https:\/\/mcostatech\.com\.br\//);
       assert.doesNotMatch(sitemap, /admin|rastreamento|privacidade/);
-      assert.match(await fetch(app.origin + "/robots.txt").then((r) => r.text()), /Sitemap: https:/);
+      const robots = await fetch(app.origin + "/robots.txt").then((r) => r.text());
+      assert.match(robots, /Sitemap: https:\/\/mcostatech\.com\.br\/sitemap\.xml/);
+      assert.doesNotMatch(robots, /Disallow: \/(?:admin|rastreamento)\b/);
       assert.equal((await fetch(app.origin + "/sem-rota-local")).status, 404);
       const admin = await fetch(app.origin + "/admin", { redirect: "manual" });
       assert.equal(admin.status, 307);
       assert.equal(admin.headers.get("location"), "/admin/login");
       assert.match(admin.headers.get("cache-control"), /no-store/);
+      for (const path of ["/admin/login", "/rastreamento", "/rastreamento/acesso"]) {
+        const response = await fetch(app.origin + path);
+        assert.match(response.headers.get("x-robots-tag"), /noindex/);
+        assert.match(response.headers.get("cache-control"), /no-store/);
+      }
     });
 
     await t.test("aplicação sem configuração externa", async () => {
@@ -294,31 +308,79 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
         subtest.skip("Build sem ID de teste. Veja docs/TESTES.md.");
         return;
       }
-      await page.goto(app.origin);
+      await page.goto(app.origin + "/?origem=valor-ficticio#inicio");
       const accept = page.getByRole("button", { name: "Aceitar medição" });
-      await accept.waitFor();
-      assert.equal(await page.locator("script[src*='googletagmanager']").count(), 0);
-      await page.getByRole("button", { name: "Recusar medição" }).click();
-      await page.reload();
-      await page.getByRole("button", { name: "Preferências de medição" }).click();
-      assert.equal(await page.locator("script[src*='googletagmanager']").count(), 0);
-      await accept.click();
-      await page.locator("script[src*='googletagmanager']").waitFor({ state: "attached" });
-      await page.locator("main a[href^='https://wa.me']").first().evaluate((link) => {
+      const refuse = page.getByRole("button", { name: "Recusar medição" });
+      const preferences = page.getByRole("button", { name: "Preferências de medição" });
+      const tag = page.locator("script[src*='googletagmanager']");
+      const events = () => page.evaluate(() => (window.dataLayer ?? [])
+        .map((args) => Array.from(args)).filter((args) => args[0] === "event"));
+      const whatsapp = () => page.locator("main a[href^='https://wa.me']").first().evaluate((link) => {
         link.addEventListener("click", (event) => event.preventDefault(), { once: true });
         link.click();
       });
-      const converted = await page.evaluate(() => window.dataLayer.map((args) => Array.from(args)).find((args) => args[0] === "event"));
-      assert.equal(converted[1], "click_whatsapp");
-      assert.deepEqual(Object.keys(converted[2]).sort(), ["section", "send_to", "service"]);
+      await accept.waitFor();
+      assert.equal(await tag.count(), 0);
+      assert.deepEqual(await events(), []);
+      assert.equal(analyticsRequests.length, 0);
+      await refuse.click();
+      await page.reload();
+      await preferences.click();
+      assert.equal(await tag.count(), 0);
+      assert.deepEqual(await events(), []);
+      assert.equal(analyticsRequests.length, 0);
+      await accept.click();
+      await tag.waitFor({ state: "attached" });
+      const measurementId = new URL(await tag.getAttribute("src")).searchParams.get("id");
+      const publicPage = {
+        page_location: "https://mcostatech.com.br/",
+        page_referrer: "",
+        send_to: measurementId,
+      };
+      const pageView = ["event", "page_view", publicPage];
+      assert.deepEqual(await events(), [pageView]);
+      const [, , config] = await page.evaluate(() => window.dataLayer.map((args) => Array.from(args))
+        .find((args) => args[0] === "config"));
+      assert.equal(config.send_page_view, false);
+      assert.equal(config.allow_google_signals, false);
+      assert.equal(config.allow_ad_personalization_signals, false);
+      await page.locator(".theme-toggle").click();
+      await page.evaluate(() => { location.hash = "servicos"; });
+      assert.deepEqual(await events(), [pageView]);
+      await whatsapp();
+      const [, conversion] = await events();
+      assert.equal(conversion[1], "click_whatsapp");
+      const { section, service, ...conversionPage } = conversion[2];
+      assert.ok(section && service);
+      assert.deepEqual(conversionPage, publicPage);
+
+      await context.addCookies([{ name: "_ga", value: "ga-ficticio", url: app.origin }]);
+      await preferences.click();
+      await refuse.click();
+      assert.equal(await page.evaluate(() => localStorage.getItem("mcostatech-analytics-consent")), "denied");
+      assert.equal(await page.evaluate((id) => window["ga-disable-" + id], measurementId), true);
+      assert.equal((await context.cookies(app.origin)).some(({ name }) => name === "_ga"), false);
+      await whatsapp();
+      assert.deepEqual(await events(), [pageView, conversion]);
+      await preferences.click();
+      await accept.click();
+      await page.waitForFunction((id) => window["ga-disable-" + id] === false, measurementId);
+      assert.equal(await tag.count(), 1);
+      assert.deepEqual(await events(), [pageView, conversion]);
+
+      const tagResponse = page.waitForResponse((response) => response.url() === `https://www.googletagmanager.com/gtag/js?id=${measurementId}`);
+      await page.reload();
+      await tagResponse;
+      assert.deepEqual(await events(), [pageView]);
+      const analyticsRequestsBeforePrivate = analyticsRequests.length;
       await page.getByRole("link", { name: "Acompanhar serviço", exact: true }).click();
       await page.waitForURL("**/rastreamento");
       assert.equal(await page.evaluate(() => typeof window.gtag), "undefined");
-      assert.equal(await page.locator("script[src*='googletagmanager']").count(), 0);
-      await page.goto(app.origin);
-      await page.getByRole("button", { name: "Preferências de medição" }).click();
-      await page.getByRole("button", { name: "Recusar medição" }).click();
-      assert.equal(await page.evaluate(() => localStorage.getItem("mcostatech-analytics-consent")), "denied");
+      assert.equal(await tag.count(), 0);
+      await page.goto(app.origin + "/admin/login?origem=valor-ficticio");
+      assert.equal(await page.evaluate(() => typeof window.gtag), "undefined");
+      assert.equal(await tag.count(), 0);
+      assert.equal(analyticsRequests.length, analyticsRequestsBeforePrivate);
     });
 
     await t.test("link e consulta manual, verificação, dispositivo lembrado, decisão e A4", async () => {
