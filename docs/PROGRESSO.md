@@ -69,3 +69,9 @@ O responsável confirmou que o envio da branch de trabalho fica fora do deploy a
 - O ID oficial do GA4 e `MCOSTA_AUTH_ORIGIN` foram preparados na configuração local ignorada. A landing passou a registrar uma visualização consentida por documento, preservando os eventos de contato e usando apenas a URL canônica nas chamadas. O teste do fluxo real do Google Analytics e a confirmação de todas as variáveis no painel da Vercel seguem pendentes.
 - A documentação passou a indicar a Vercel como DNS autoritativo no roteiro do Search Console. Também registra backup lógico e restauração isolada no Supabase Free e os requisitos para uma avaliação futura da Cloudflare.
 - A rodada registrou instalação limpa, lint, TypeScript, oito testes de regras, nove testes de navegador e build aprovados. A verificação de catálogo foi repetida em modo somente leitura no Supabase de desenvolvimento. Veja [resultados](TESTES.md#medição-consentida-e-revalidação).
+
+## Backup lógico de produção
+
+- Em 18/12/2026, a Supabase CLI 3.7.0 confirmou os dois projetos e o destino privado foi aprovado pelo responsável. O backup de `mcostatech-prod` usou o cliente portátil PostgreSQL 17.12, TLS com verificação do host e uma exportação lógica em leitura. O arquivo e o manifesto ficaram fora do Git, em pasta com ACL restrita e criptografia EFS verificada.
+- O arquivo inclui `public`, `private`, `auth` e `supabase_migrations`. A leitura integral com `pg_restore` conferiu 46 tabelas e seus blocos de dados, 43 funções, 22 políticas, 86 índices, grants, as nove versões de migrations e o vínculo administrativo. O SHA-256 foi recalculado após finalizar o arquivo e está no manifesto privado.
+- O responsável escolheu backup e verificação de integridade. Nenhuma restauração foi executada. O [roteiro de recuperação](BACKUP-E-RECUPERACAO.md) distingue a leitura do arquivo, um futuro teste isolado de PostgreSQL e a recuperação completa de Auth e aplicação.
