@@ -1,7 +1,11 @@
 "use server";
 
 import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { requestLabels } from "../../lib/commercial";
+import { idValue, textValue } from "../../lib/forms";
+import type { RequestKind } from "../../types/database";
 import { trackingCode, verificationDigits } from "../../lib/customer";
 import { gatewaySecret } from "../../lib/supabase/config";
 import { publicClient } from "../../lib/supabase/server";
@@ -9,6 +13,28 @@ import { gatewayArgs } from "../../lib/supabase/gateway";
 import { rememberedTrackingSeconds, trackingCookie, trackingCookieOptions, trackingSession } from "../../lib/supabase/tracking";
 
 export type TrackingState = { message?: string; retryAt?: number };
+
+type RequestState = { message?: string; protocol?: string };
+
+export async function submitOrderRequest(_: RequestState, form: FormData): Promise<RequestState> {
+  const failure = { message: "Não foi possível registrar a solicitação. Confirme o acesso à ordem ou use os canais de contato." };
+  const [session, gateway] = await Promise.all([trackingSession(), gatewayArgs()]);
+  const db = publicClient();
+  if (!session || !gateway || !db || form.get("confirmed") !== "on") return failure;
+  try {
+    const kind = textValue(form, "kind", 20, true);
+    if (!Object.hasOwn(requestLabels, kind)) return failure;
+    const { data, error } = await db.rpc("mct_submit_portal_request", {
+      ...gateway, p_session: session, p_submission: idValue(form, "submission"),
+      p_kind: kind as RequestKind, p_reason: textValue(form, "reason", 1000),
+    });
+    if (error || !data) return failure;
+    revalidatePath("/rastreamento/ordem");
+    return { protocol: data };
+  } catch {
+    return failure;
+  }
+}
 
 function submittedCode(form: FormData, name: string) {
   const entry = form.get(name);

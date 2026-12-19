@@ -279,6 +279,7 @@
 
 .order-message {
   white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .order-notice[data-priority="2"], .order-decision {
@@ -330,6 +331,8 @@
   .order-portal .show-on-dark { display: none !important; }
   .order-heading, .order-quote li, .order-step, .order-dates div { break-inside: avoid; }
   .order-portal h2 { break-after: avoid; }
+  .order-portal .order-terms { display: block; }
+  .order-portal .order-message { orphans: 3; widows: 3; }
   .order-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2mm; }
   .order-step { grid-template-columns: 1fr; gap: 0; padding: 0; }
   .order-step::after, .order-step__mark { display: none; }

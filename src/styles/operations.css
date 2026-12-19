@@ -122,9 +122,17 @@
   border: 0;
   padding: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   align-content: start;
   gap: var(--space-sm);
+}
+
+.operational-form fieldset > .btn {
+  max-width: 100%;
+  line-height: var(--lh-snug);
+  text-align: center;
+  white-space: normal;
 }
 
 .operational-form label, .admin-filter label, .tracking-code label {

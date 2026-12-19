@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { decideInPortal } from "../../app/rastreamento/actions";
+import { decideInPortal, submitOrderRequest } from "../../app/rastreamento/actions";
+import { requestLabels } from "../../lib/commercial";
 
 export function PrintOrder() {
   return <button type="button" className="btn btn--secondary btn--sm print-hidden" onClick={() => window.print()}>
@@ -31,4 +32,21 @@ export function PortalDecision({ version, termsVersion }: { version: number; ter
       {state.message && <p role="alert">{state.message}</p>}
     </form>
   );
+}
+
+export function PortalRequest({ submission }: { submission: string }) {
+  const [state, submit, pending] = useActionState(submitOrderRequest, {});
+  return <form className="operational-form print-hidden" action={submit}>
+    <fieldset disabled={pending}>
+      <input type="hidden" name="submission" value={submission} />
+      <label>O que deseja solicitar<select name="kind" required defaultValue=""><option value="">Selecione</option>
+        {Object.entries(requestLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
+      <label>Motivo, se desejar<textarea name="reason" maxLength={1000} /></label>
+      <label className="decision-confirm"><input type="checkbox" name="confirmed" required /> Confirmo o envio para esta ordem.</label>
+      <button className="btn btn--secondary btn--sm" type="submit">Enviar solicitação</button>
+    </fieldset>
+    {state.protocol && <p className="order-message" role="status">Solicitação recebida. Protocolo {state.protocol}.</p>}
+    {state.message && <p role="alert">{state.message}</p>}
+  </form>;
 }

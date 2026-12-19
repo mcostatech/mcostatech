@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "../../../../../components/admin/action-form";
+import { ContactChannel, OrderOperationsPanel } from "../../../../../components/admin/order-operations";
 import { QuoteItems } from "../../../../../components/admin/quote-items";
+import { commercialDate, paymentLabels } from "../../../../../lib/commercial";
 import { isId } from "../../../../../lib/forms";
 import { availableStatuses, formatDate, formatMoney, quoteStatuses, statusLabels } from "../../../../../lib/orders";
 import { gatewaySecret } from "../../../../../lib/supabase/config";
 import { requireAdmin } from "../../../../../lib/supabase/server";
 import { blockTracking, changeStatus, createQuote, decideQuote, preserveTracking, rotateDecision, shareTracking, updateExposure, updateOrder } from "../../actions";
+import { recordQuoteReceipt } from "../../commercial-actions";
 
 export default async function OrderPage({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<{ criada?: string }>;
@@ -14,28 +17,35 @@ export default async function OrderPage({ params, searchParams }: {
   const { db } = await requireAdmin();
   const { id } = await params;
   if (!isId(id)) notFound();
-  const [orderResult, history, quotes, tracking, filters] = await Promise.all([
+  const [orderResult, history, quotes, tracking, operations, filters] = await Promise.all([
     db.from("service_orders").select("*").eq("id", id).maybeSingle(),
     db.from("order_history").select("*").eq("order_id", id).order("id", { ascending: false }).limit(100),
     db.from("quotes").select("*").eq("order_id", id).order("version", { ascending: false }).limit(50),
     db.rpc("mct_tracking_admin", { p_order: id }),
+    db.rpc("mct_order_operations", { p_order: id }),
     searchParams,
   ]);
   if (orderResult.error) throw new Error("Consulta indisponível");
   if (!orderResult.data) notFound();
   const order = orderResult.data;
   const quoteIds = (quotes.data ?? []).map((quote) => quote.id);
-  const [customer, equipment, items, approvals, terms] = await Promise.all([
+  const [customer, equipment, items, approvals, terms, backupOperator] = await Promise.all([
     db.from("customers").select("id,name").eq("id", order.customer_id).maybeSingle(),
     db.from("equipment").select("id,kind,model").eq("id", order.equipment_id).maybeSingle(),
     quoteIds.length ? db.from("quote_items").select("*").in("quote_id", quoteIds).order("position") : { data: [], error: null },
     quoteIds.length ? db.from("quote_approvals").select("*").in("quote_id", quoteIds) : { data: [], error: null },
-    db.from("service_terms").select("id,version,title").order("version", { ascending: false }).limit(50),
+    db.from("service_terms").select("id,version,title").eq("contract_ready", true).order("version", { ascending: false }).limit(1),
+    order.backup_responsible ? db.from("administrators").select("name").eq("id", order.backup_responsible).maybeSingle() : { data: null, error: null },
   ]);
 
   const validStatuses = availableStatuses(order.status);
   const latest = quotes.data?.[0];
-  const canDecide = order.status === "aguardando_aprovacao" && latest && !approvals.data?.some((entry) => entry.quote_id === latest.id);
+  const today = commercialDate();
+  const pendingCancellation = operations.data?.requests.some((entry) => entry.kind !== "garantia" && entry.status !== "concluida");
+  const awaitingDecision = order.status === "aguardando_aprovacao" && latest && !approvals.data?.some((entry) => entry.quote_id === latest.id);
+  const awaitingReceipt = latest?.commercial && !latest.receipt_on;
+  const canDecide = awaitingDecision && !awaitingReceipt;
+  const latestExpired = Boolean(latest?.valid_until && latest.valid_until < today);
   const editable = order.status !== "entregue" && order.status !== "cancelado";
 
   return (
@@ -47,7 +57,7 @@ export default async function OrderPage({ params, searchParams }: {
         <Link className="btn btn--secondary btn--sm" href={`/admin/ordens/${id}/previa`}>Ver prévia e imprimir</Link>
       </header>
       {filters.criada === "1" && <p className="form-feedback" role="status">Ordem criada. O código e o link estão em Acompanhamento do cliente.</p>}
-      {[customer, equipment, history, quotes, items, approvals, terms].some((result) => result.error) &&
+      {[customer, equipment, history, quotes, items, approvals, terms, operations].some((result) => result.error) &&
         <p role="alert">Alguns dados desta ordem estão indisponíveis.</p>}
       <div className="admin-sections admin-sections--two">
         <section className="admin-panel">
@@ -63,6 +73,7 @@ export default async function OrderPage({ params, searchParams }: {
           {order.intake_notes && <p><strong>Observações de recebimento:</strong> {order.intake_notes}</p>}
           {order.completed_at && <p>Concluída em {formatDate(order.completed_at)}</p>}
           {order.delivered_at && <p>Entregue em {formatDate(order.delivered_at)}</p>}
+          {order.returned_on && <p>Devolução efetiva em {formatDate(order.returned_on)}</p>}
         </section>
         <section className="admin-panel">
           <h2>Informações técnicas</h2>
@@ -114,21 +125,42 @@ export default async function OrderPage({ params, searchParams }: {
 
         {quoteStatuses.includes(order.status) && <section className="admin-panel">
           <h2>{latest ? "Nova versão de orçamento" : "Orçamento"}</h2>
-          <ActionForm action={createQuote} label="Emitir versão"
+          {terms.data?.[0] ? <ActionForm action={createQuote} label="Emitir versão"
             confirm={latest ? "Emitir outra versão? A execução passa a depender de nova aprovação." : undefined}>
             <input type="hidden" name="id" value={id} />
             <label>Descrição opcional<textarea name="description" maxLength={2000} /></label>
-            <label>Validade opcional<input name="valid_until" type="date" /></label>
+            <p>A validade começa com o recebimento documentado. Termos versão {terms.data[0].version}.</p>
             <label>Desconto autorizado em reais<input name="discount" inputMode="decimal" maxLength={10} placeholder="0,00" /></label>
-            <label>Termos aplicáveis<select name="terms" defaultValue="">
-              <option value="">Sem termos publicados associados</option>
-              {terms.data?.map((version) => <option value={version.id} key={version.id}>Versão {version.version} · {version.title}</option>)}
-            </select></label>
+            <label>Despesas adicionais informadas em reais<input name="additional" inputMode="decimal" maxLength={10} /></label>
+            <label>Descrição das despesas adicionais<input name="additional_description" maxLength={400} /></label>
             <QuoteItems />
+            <fieldset>
+              <legend>Formas de pagamento aceitas</legend>
+              {Object.entries(paymentLabels).map(([key,label]) => <label className="check-field" key={key}>
+                <input type="checkbox" name="payment_method" value={key} defaultChecked /> {label}
+              </label>)}
+            </fieldset>
+            <label>Condição de pagamento<input name="payment" maxLength={500} defaultValue="Na conclusão do serviço" /></label>
+            <label>Parcelamento, quando oferecido<input name="installments" maxLength={500} /></label>
+            <label>Início previsto<input name="expected_start" type="date" /></label>
+            <label>Conclusão prevista<input name="expected_finish" type="date" /></label>
+            <label>Condições de prazo e disponibilidade de peças<textarea name="schedule" maxLength={1000} /></label>
+            <label>Garantia adicional, quando oferecida<textarea name="warranty" maxLength={1000} /></label>
+          </ActionForm> : <p>Publique termos definitivos em Configurações operacionais para emitir um novo orçamento.</p>}
+        </section>}
+
+        {awaitingDecision && awaitingReceipt && <section className="admin-panel">
+          <h2>Recebimento do orçamento</h2>
+          <p>Confirme o recebimento documentado da versão {latest.version}. Alterações posteriores exigem nova versão.</p>
+          <ActionForm action={recordQuoteReceipt} label="Confirmar recebimento" confirm="Confirma a data documentada?">
+            <input type="hidden" name="id" value={id} /><input type="hidden" name="quote" value={latest.id} />
+            <label>Data de recebimento<input name="date" type="date" required max={today} /></label>
+            <ContactChannel portal />
+            <label>Referência do recebimento<textarea name="reference" maxLength={1000} required /></label>
           </ActionForm>
         </section>}
 
-        {canDecide && latest.terms_id && gatewaySecret() && <section className="admin-panel">
+        {canDecide && latest.terms_id && !latestExpired && !pendingCancellation && gatewaySecret() && <section className="admin-panel">
           <h2>Aprovação pelo cliente</h2>
           <p>Compartilhe o código de decisão separadamente do link de consulta. Ele vale por 24 horas e serve somente para esta versão do orçamento.</p>
           <ActionForm action={rotateDecision} label="Emitir código de decisão" confirm="Emitir outro código de decisão? O anterior será invalidado.">
@@ -146,7 +178,8 @@ export default async function OrderPage({ params, searchParams }: {
             <input type="hidden" name="quote" value={latest.id} />
             <label>Decisão<select name="decision" required defaultValue="">
               <option value="">Selecione</option>
-              <option value="aprovado">Aprovado pelo cliente</option><option value="recusado">Recusado pelo cliente</option>
+              {!latestExpired && !pendingCancellation && <option value="aprovado">Aprovado pelo cliente</option>}
+              <option value="recusado">Recusado pelo cliente</option>
             </select></label>
             <label>Canal<select name="channel" required defaultValue="">
               <option value="">Selecione</option>
@@ -156,6 +189,8 @@ export default async function OrderPage({ params, searchParams }: {
             <label>Referência da autorização<textarea name="reference" maxLength={1000} required /></label>
           </ActionForm>
         </section>}
+
+        {operations.data && <OrderOperationsPanel order={order} operations={operations.data} backupOperator={backupOperator.data?.name} />}
 
         <section className="admin-panel">
           <h2>Acompanhamento do cliente</h2>
@@ -188,15 +223,26 @@ export default async function OrderPage({ params, searchParams }: {
           <h2>Versões do orçamento</h2>
           {quotes.data?.length ? <ul className="admin-list">{quotes.data.map((quote) => {
             const decision = approvals.data?.find((entry) => entry.quote_id === quote.id);
+            const versionItems = items.data?.filter((item) => item.quote_id === quote.id) ?? [];
             return (
               <li key={quote.id}>
                 <details>
                   <summary>Versão {quote.version} · {formatMoney(quote.total_cents)} · {decision?.decision ?? (quote.id === latest?.id ? "Sem decisão" : "Substituída")}</summary>
-                  <p>Emitida em {formatDate(quote.issued_at)}{quote.valid_until ? ` · Validade ${formatDate(quote.valid_until)}` : ""}</p>
+                  <p>Emitida em {formatDate(quote.issued_at)}{quote.valid_until ? ` · Validade ${formatDate(quote.valid_until)}${quote.valid_until < today ? " · Vencida" : ""}` : ""}</p>
+                  {quote.commercial && <p>{quote.receipt_on ? `Recebida em ${formatDate(quote.receipt_on)} · ${quote.receipt_channel} · ${quote.receipt_reference}` : "Aguardando confirmação de recebimento."}</p>}
+                  {quote.commercial && <p>Pagamento: {quote.payment_methods?.map((method) => paymentLabels[method]).join(", ")} · {quote.payment_condition}</p>}
+                  {quote.additional_cents > 0 && <p>Despesa adicional: {formatMoney(quote.additional_cents)} · {quote.additional_description}</p>}
+                  {quote.discount_cents > 0 && <p>Desconto: {formatMoney(quote.discount_cents)}</p>}
                   {quote.description && <p>{quote.description}</p>}
-                  <ul>{items.data?.filter((item) => item.quote_id === quote.id).map((item) => (
-                    <li key={item.id}>{item.quantity} × {item.description} · {formatMoney(item.total_cents)}</li>
+                  <ul>{versionItems.map((item) => (
+                    <li key={item.id}>{item.quantity} × {item.description} a {formatMoney(item.unit_cents)} · {formatMoney(item.total_cents)}</li>
                   ))}</ul>
+                  <p>Subtotal: {formatMoney(versionItems.reduce((sum, item) => sum + item.total_cents, 0))}</p>
+                  {quote.installments && <p>Parcelamento: {quote.installments}</p>}
+                  {quote.expected_start && <p>Início previsto: {formatDate(quote.expected_start)}</p>}
+                  {quote.expected_finish && <p>Conclusão prevista: {formatDate(quote.expected_finish)}</p>}
+                  {quote.schedule_notes && <p className="order-message">{quote.schedule_notes}</p>}
+                  {quote.warranty_notes && <p className="order-message">Garantia adicional: {quote.warranty_notes}</p>}
                   {decision && <p>{decision.origin === "cliente" ? "Decisão pelo portal" : "Registro da equipe"} · {decision.channel} · {formatDate(decision.decided_at)} · {decision.reference}</p>}
                 </details>
               </li>

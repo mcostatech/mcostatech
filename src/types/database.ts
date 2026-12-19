@@ -4,6 +4,37 @@ export type OrderStatus =
   | "entregue" | "orcamento_recusado" | "cancelado";
 
 export type QuoteDecision = "aprovado" | "recusado";
+export type PaymentMethod = "pix" | "debito" | "credito";
+export type RequestKind = "cancelamento" | "arrependimento" | "garantia";
+export type RequestStatus = "recebida" | "em_atendimento" | "concluida";
+export type BackupStatus = "pendente" | "realizado" | "parcial" | "impossivel" | "nao_aplicavel" | "exclusao_pendente" | "excluido";
+type CommercialPayload = Record<string, string | string[] | number | boolean | null>;
+
+export type CommercialSettings = {
+  quoteDays: number; pickupDays: number; backupDays: number; warrantyDays: number;
+  providerReady: boolean; storageDailyCents: number; storageFreeDays: number;
+  policyVersion: number | null; storageActive: boolean; storageEffectiveOn: string | null; storageTermsId: string | null;
+};
+
+export type PickupSummary = {
+  noticeOn: string; deadline: string; deliveredOn: string | null; elapsed: number; daysRemaining: number | null;
+  policyVersion: number | null; freeDays: number | null; dailyCents: number | null; conditions: string | null;
+  chargeStartsOn: string | null; billableDays: number | null; estimatedCents: number | null;
+  review: "isenta" | "suspensa" | "revisada" | null; agreedCents: number | null;
+};
+
+export type OrderRequest = {
+  id: string; kind: RequestKind; status: RequestStatus;
+  createdAt: string; customerMessage: string | null; reviewedAt: string | null;
+};
+export type AdminOrderRequest = OrderRequest & {
+  reason: string | null; origin: "portal" | "administrador"; orderStatus: OrderStatus;
+  quoteVersion: number | null; executionStarted: boolean; returnTerms: string | null; refundCents: number | null;
+};
+export type OrderOperations = {
+  pickup: PickupSummary | null; retentionDueOn: string | null; warrantyReference: string | null;
+  executionStartedAt: string | null; policyVersion: number | null; activePolicyVersion: number | null; requests: AdminOrderRequest[];
+};
 
 type Timestamps = { created_at: string; updated_at: string };
 type Table<Row, Insert = never, Update = never> = {
@@ -30,11 +61,21 @@ export type Order = Timestamps & {
   show_equipment_specs: boolean; show_serial_hint: boolean;
   expected_diagnosis: string | null; diagnosed_on: string | null;
   opening_request: string | null; intake_damage: string | null; intake_notes: string | null;
+  execution_started_at: string | null; pickup_notified_on: string | null; pickup_deadline: string | null; returned_on: string | null;
+  storage_policy_id: string | null; storage_informed_on: string | null; storage_acceptance_reference: string | null;
+  storage_review: PickupSummary["review"]; storage_agreed_cents: number | null;
+  backup_status: BackupStatus | null; backup_on: string | null; backup_responsible: string | null;
+  backup_notes: string | null; backup_disposed_on: string | null; backup_exception_until: string | null; backup_exception_reason: string | null;
 };
 export type Quote = {
   id: string; order_id: string; version: number; description: string | null; total_cents: number;
   valid_until: string | null; issued_at: string; created_by: string;
   terms_id: string | null; discount_cents: number;
+  commercial: boolean; validity_days: number | null; receipt_on: string | null; receipt_channel: string | null; receipt_reference: string | null;
+  receipt_recorded_at: string | null; receipt_recorded_by: string | null; additional_cents: number;
+  additional_description: string | null; payment_methods: PaymentMethod[] | null; payment_condition: string | null;
+  installments: string | null; warranty_notes: string | null; expected_start: string | null;
+  expected_finish: string | null; schedule_notes: string | null;
 };
 export type QuoteItemInput = {
   kind: "servico" | "peca"; description: string; quantity: number; unit_cents: number;
@@ -58,7 +99,7 @@ type AnnouncementInput = Omit<Announcement, "id">;
 export type OperatingHours = { weekday: number; opens_at: string; closes_at: string; active: boolean };
 export type CalendarClosure = { id: string; starts_on: string; ends_on: string; reason: string; active: boolean };
 type CalendarClosureInput = Omit<CalendarClosure, "id">;
-export type Terms = { id: string; version: number; title: string; body: string; published_at: string; published_by: string };
+export type Terms = { id: string; version: number; title: string; body: string; published_at: string; published_by: string; contract_ready: boolean };
 export type TrackingResult = {
   number: string; status: OrderStatus; receivedAt: string;
   equipment: { type: string; brand: string | null; model: string | null; serialHint: string | null; specs: string | null };
@@ -66,9 +107,14 @@ export type TrackingResult = {
   readyAt: string | null; deliveredAt: string | null; message: string | null;
   problem: string | null; diagnosis: string | null; intake: string | null; notices: Notice[];
   timeline: { status: OrderStatus; date: string; message: string | null }[];
+  pickup?: PickupSummary | null; warrantyReference?: string | null;
+  requests?: OrderRequest[]; requestsAvailable?: boolean;
   quote: {
     version: number; description: string | null; totalCents: number; discountCents: number;
     issuedAt: string; validUntil: string | null; expired: boolean; canDecide: boolean;
+    receiptOn?: string | null; awaitingReceipt?: boolean; additionalCents?: number; additionalDescription?: string | null;
+    paymentMethods?: PaymentMethod[]; paymentCondition?: string; installments?: string | null; warrantyNotes?: string | null;
+    expectedStart?: string | null; expectedFinish?: string | null; scheduleNotes?: string | null;
     terms: { version: number; title: string; body: string } | null;
     approval: { decision: QuoteDecision; date: string; origin: "administrador" | "cliente" } | null;
     items: { kind: "servico" | "peca"; description: string; quantity: number; unitCents: number; totalCents: number }[];
@@ -132,6 +178,20 @@ export type Database = {
         p_order: string; p_description: string | null; p_valid_until: string | null; p_items: QuoteItemInput[];
         p_discount: number; p_terms: string | null;
       }, string>;
+      mct_commercial_settings: Rpc<Record<never, never>, CommercialSettings>;
+      mct_save_commercial: Rpc<{ p_action: string; p_data: CommercialPayload }, undefined>;
+      mct_publish_commercial_terms: Rpc<{ p_title: string; p_body: string; p_approved: boolean; p_storage_approved: boolean }, number>;
+      mct_issue_commercial_quote: Rpc<{
+        p_order: string; p_description: string | null; p_items: QuoteItemInput[]; p_discount: number; p_details: CommercialPayload;
+      }, string>;
+      mct_record_quote_receipt: Rpc<{ p_order: string; p_quote: string; p_date: string; p_channel: string; p_reference: string }, string>;
+      mct_order_operations: Rpc<{ p_order: string }, OrderOperations | null>;
+      mct_update_order_operations: Rpc<{ p_order: string; p_action: string; p_data: CommercialPayload }, undefined>;
+      mct_submit_portal_request: Rpc<LookupArgs & { p_session: string; p_submission: string; p_kind: RequestKind; p_reason: string }, string | null>;
+      mct_order_queue: Rpc<{
+        p_queue: string; p_search: string; p_status: string; p_from: string | null; p_to: string | null;
+        p_inverse: boolean; p_offset: number; p_limit: number;
+      }, { count: number; items: Pick<Order,"id" | "order_number" | "status" | "received_at">[] }>;
     };
     Enums: { order_status: OrderStatus; quote_decision: QuoteDecision };
     CompositeTypes: Record<never, never>;

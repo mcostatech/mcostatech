@@ -1,4 +1,5 @@
 import type { OrderStatus } from "../types/database";
+import { commercialTimeZone } from "./commercial";
 
 export const statusLabels: Record<OrderStatus, string> = {
   recebido: "Recebido",
@@ -49,6 +50,6 @@ export function formatDate(value: string | null) {
   if (!value) return "—";
   if (value.length === 10) return value.split("-").reverse().join("/");
   return new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short",
+    timeZone: commercialTimeZone, dateStyle: "short", timeStyle: "short",
   }).format(new Date(value));
 }

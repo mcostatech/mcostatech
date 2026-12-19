@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { dateValue, idValue, textValue, type ActionState } from "../../../lib/forms";
+import { brlCents, dateValue, idValue, textValue, type ActionState } from "../../../lib/forms";
 import { addBusinessDays } from "../../../lib/calendar";
 import { formatDate } from "../../../lib/orders";
 import { requireAdmin } from "../../../lib/supabase/server";
@@ -44,13 +44,57 @@ export async function publishTerms(_: ActionState, form: FormData): Promise<Acti
   const { db } = await requireAdmin();
   try {
     if (form.get("confirmed") !== "on") return { message: "Confirme que o texto foi aprovado pela MCosta Tech." };
-    const { data, error } = await db.rpc("mct_publish_terms", {
+    const { data, error } = await db.rpc("mct_publish_commercial_terms", {
       p_title: textValue(form, "title", 120, true),
-      p_body: textValue(form, "body", 10000, true),
+      p_body: textValue(form, "body", 9000, true),
+      p_approved: true, p_storage_approved: form.get("storage_confirmed") === "on",
     });
     if (error || !data) return failure;
     revalidatePath("/admin/configuracoes");
     return { ok: true, message: `Termos versão ${data} publicados para seleção em novos orçamentos.` };
+  } catch {
+    return failure;
+  }
+}
+
+export async function saveCommercial(_: ActionState, form: FormData): Promise<ActionState> {
+  const { db } = await requireAdmin();
+  try {
+    const action = textValue(form, "mode", 20, true);
+    let data: Record<string, string | number | boolean | null>;
+    switch (action) {
+      case "identificacao":
+        data = {
+          name: textValue(form, "name", 120, true),
+          cpf: textValue(form, "cpf", 20, true),
+          address: textValue(form, "address", 500, true),
+        };
+        break;
+      case "prazo":
+        data = { days: Number(textValue(form, "days", 3, true)) };
+        break;
+      case "valor":
+      case "ativar": {
+        const maximum = textValue(form, "maximum", 10);
+        data = {
+          daily: brlCents(textValue(form, "daily", 10, true)),
+          effective: dateValue(form, "effective"),
+          conditions: textValue(form, "conditions", 1500),
+          maximum: maximum ? brlCents(maximum) : null,
+          confirmed: form.get("confirmed") === "on",
+        };
+        break;
+      }
+      case "desativar":
+        data = {};
+        break;
+      default:
+        return failure;
+    }
+    const { error } = await db.rpc("mct_save_commercial", { p_action: action, p_data: data });
+    if (error) return failure;
+    revalidatePath("/admin/configuracoes");
+    return { ok: true, message: "Condição operacional registrada." };
   } catch {
     return failure;
   }
@@ -63,7 +107,7 @@ export async function saveHours(_: ActionState, form: FormData): Promise<ActionS
     const opens_at = textValue(form, "opens", 5, true);
     const closes_at = textValue(form, "closes", 5, true);
     const isTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
-    if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6 ||
+    if (!Number.isInteger(weekday) || weekday < 1 || weekday > 6 ||
       !isTime(opens_at) || !isTime(closes_at) || closes_at <= opens_at) return failure;
     const { error } = await db.from("operating_hours")
       .upsert({ weekday, opens_at, closes_at, active: form.get("active") === "on" });
@@ -102,7 +146,7 @@ export async function estimateDate(_: ActionState, form: FormData): Promise<Acti
       db.from("calendar_closures").select("starts_on,ends_on,active").eq("active", true).gte("ends_on", start).limit(1000),
     ]);
     if (hours.error || closures.error) return { message: "Não foi possível ler o calendário." };
-    const result = addBusinessDays(start, days, hours.data.map((day) => day.weekday), closures.data);
+    const result = addBusinessDays(start, days, hours.data.map((day) => day.weekday).filter((day) => day !== 0), closures.data);
     return result
       ? { ok: true, message: `Estimativa interna: ${formatDate(result)}. Confirme a previsão antes de registrá-la na ordem.` }
       : { message: "Estimativa indisponível. Confira a data e configure o expediente primeiro." };

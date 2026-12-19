@@ -231,18 +231,27 @@ export async function createQuote(_: ActionState, form: FormData): Promise<Actio
   const { db } = await requireAdmin();
   try {
     const id = idValue(form, "id");
-    const terms = textValue(form, "terms", 36);
-    const { error } = await db.rpc("mct_issue_quote", {
+    const methods = form.getAll("payment_method");
+    if (!methods.length || !methods.every((value) => value === "pix" || value === "debito" || value === "credito")) return invalid;
+    const { error } = await db.rpc("mct_issue_commercial_quote", {
       p_order: id,
       p_description: textValue(form, "description", 2000) || null,
-      p_valid_until: dateValue(form, "valid_until"),
       p_items: quoteItems(form),
       p_discount: brlCents(textValue(form, "discount", 10) || "0"),
-      p_terms: terms ? idValue(form, "terms") : null,
+      p_details: {
+        methods,
+        additional: brlCents(textValue(form, "additional", 10) || "0"),
+        additionalDescription: textValue(form, "additional_description", 400) || null,
+        payment: textValue(form, "payment", 500) || null,
+        installments: textValue(form, "installments", 500) || null,
+        warranty: textValue(form, "warranty", 1000) || null,
+        start: dateValue(form, "expected_start"), finish: dateValue(form, "expected_finish"),
+        schedule: textValue(form, "schedule", 1000) || null,
+      },
     });
     if (error) return rejected;
     revalidatePath(`/admin/ordens/${id}`);
-    return { ok: true, message: "Nova versão emitida. Aguarde a decisão do cliente." };
+    return { ok: true, message: "Versão emitida. Confirme o recebimento pelo cliente para iniciar o prazo." };
   } catch {
     return invalid;
   }
