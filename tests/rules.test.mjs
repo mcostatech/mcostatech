@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addBusinessDays } from "../src/lib/calendar.ts";
+import { commercialDate } from "../src/lib/commercial.ts";
 import { brlCents } from "../src/lib/forms.ts";
 import { conversion } from "../src/lib/analytics.ts";
 import { whatsappUrl, contact, orderShareMessage, orderWhatsApp } from "../src/lib/contact.ts";
@@ -45,6 +46,12 @@ test("valores monetários inteiros e dias úteis sem expediente presumido", () =
   ]), "2026-12-24");
   assert.equal(addBusinessDays("2026-12-18", 2, [], []), null);
   assert.equal(addBusinessDays("2026-02-30", 2, work, []), null);
+});
+
+test("data comercial usa São Paulo nas viradas de mês e de ano", () => {
+  assert.equal(commercialDate(new Date("2027-01-01T02:59:59Z")), "2026-12-31");
+  assert.equal(commercialDate(new Date("2027-01-01T03:00:00Z")), "2027-01-01");
+  assert.equal(commercialDate(new Date("2028-03-01T02:00:00Z")), "2028-02-29");
 });
 
 test("linha do tempo não presume avanço em alternativa", () => {

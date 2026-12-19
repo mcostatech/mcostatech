@@ -8,6 +8,7 @@ import { createInterface } from "node:readline/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseEnv } from "node:util";
 import { chromium } from "playwright-core";
+import { commercialDate } from "../src/lib/commercial.ts";
 
 const project = "https://tjbzqqouyacoumukqdzl.supabase.co";
 const env = parseEnv(await readFile(".env.local", "utf8"));
@@ -146,6 +147,15 @@ try {
     .some((entry) => entry.httpOnly && entry.secure && entry.sameSite === "Lax"));
   checked("Login no navegador com Supabase Auth e cookies administrativos protegidos");
 
+  phase = "conferir configuração comercial fictícia";
+  await admin.goto(origin + "/admin/configuracoes");
+  const commercialFlow = await admin.getByRole("heading", { name: "Condições comerciais" }).isVisible();
+  if (commercialFlow) {
+    const latestTerms = admin.locator("summary").filter({ hasText: /^Versão \d+ ·/ }).first();
+    assert.ok(await latestTerms.count() && /^Versão \d+ · Termos fictícios/.test(await latestTerms.innerText()),
+      "Prepare uma versão aprovada exclusivamente fictícia como a mais recente no Supabase de desenvolvimento.");
+  }
+
   phase = "cadastros avulsos";
   await admin.goto(origin + "/admin/clientes/novo");
   await fill(admin, { name: "V2 alternativa " + seed, phone: "11900" + otherDigits });
@@ -222,21 +232,32 @@ try {
 
   phase = "orçamento e decisão independente";
   admin.on("dialog", (dialog) => dialog.accept());
-  await admin.goto(origin + "/admin/configuracoes");
   const termsTitle = "Termos fictícios de auditoria " + seed;
-  const termsForm = admin.locator("form").filter({ has: admin.getByRole("button", { name: "Publicar versão", exact: true }) });
-  await termsForm.locator('[name="title"]').fill(termsTitle);
-  await termsForm.locator('[name="body"]').fill("Texto fictício exclusivo para testes do mcostatech-dev, sem efeito comercial.");
-  await termsForm.locator('[name="confirmed"]').check();
-  await click(admin, "Publicar versão");
-  await admin.getByText(termsTitle, { exact: false }).waitFor();
+  if (!commercialFlow) {
+    await admin.goto(origin + "/admin/configuracoes");
+    const termsForm = admin.locator("form").filter({ has: admin.getByRole("button", { name: "Publicar versão", exact: true }) });
+    await termsForm.locator('[name="title"]').fill(termsTitle);
+    await termsForm.locator('[name="body"]').fill("Texto fictício exclusivo para testes do mcostatech-dev, sem efeito comercial.");
+    await termsForm.locator('[name="confirmed"]').check();
+    await click(admin, "Publicar versão");
+    await admin.getByText(termsTitle, { exact: false }).waitFor();
+  }
   await admin.goto(primary.url);
-  const termOption = field(admin, "terms").locator("option").filter({ hasText: termsTitle });
-  const termsId = await termOption.getAttribute("value");
-  await field(admin, "terms").selectOption(termsId);
+  if (commercialFlow) {
+    assert.ok(await admin.getByText(/Termos versão \d+/).isVisible());
+  } else {
+    const termOption = field(admin, "terms").locator("option").filter({ hasText: termsTitle });
+    await field(admin, "terms").selectOption(await termOption.getAttribute("value"));
+  }
   await fill(admin, { item_description: "Serviço fictício da auditoria", item_quantity: "2", item_amount: "100,00", discount: "15,00" });
   await click(admin, "Emitir versão");
   await admin.locator('.status-tag[data-status="aguardando_aprovacao"]').waitFor();
+  if (commercialFlow) {
+    const receiptPanel = admin.locator("section").filter({ has: admin.getByRole("heading", { name: "Recebimento do orçamento" }) });
+    await fill(receiptPanel, { date: commercialDate(), reference: "Recebimento fictício no teste" });
+    await field(receiptPanel, "channel").selectOption("presencial");
+    await click(receiptPanel, "Confirmar recebimento");
+  }
   await click(admin, "Emitir código de decisão");
   const decision = await admin.getByLabel("Código de decisão", { exact: true }).inputValue();
   assert.ok(/^[0-9a-f]{36}$/.test(decision) && decision !== first.code);
@@ -250,11 +271,11 @@ try {
   await client.getByRole("button", { name: "Ativar tema escuro" }).click();
   await capture(timeline, "06-timeline-mobile-escuro.png");
   await field(client, "approvalCode").fill(first.code);
-  await field(client, "confirmed").check();
+  await client.getByLabel(/Conferi a versão/).check();
   await click(client, "Aprovar orçamento");
   await client.getByRole("alert").filter({ hasText: /Não foi possível registrar a decisão/ }).waitFor();
   await field(client, "approvalCode").fill(decision);
-  await field(client, "confirmed").check();
+  await client.getByLabel(/Conferi a versão/).check();
   await click(client, "Aprovar orçamento");
   await client.getByText(/Decisão registrada pelo cliente no portal/).waitFor();
   checked("Orçamento de R$ 185,00, termos versionados e aprovação com credencial separada");

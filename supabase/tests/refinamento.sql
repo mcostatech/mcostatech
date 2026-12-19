@@ -30,11 +30,16 @@ declare
   terms_id uuid;
   terms_version int;
   decision_code text;
+  commercial_quote uuid;
 begin
   perform set_config('plpgsql.check_asserts', 'on', true);
   perform set_config('lock_timeout', '1500ms', true);
   select id into strict actor from public.administrators where active order by created_at limit 1;
   begin
+    -- Reinicia somente dentro da subtransação para preservar as sequências após o teste.
+    alter sequence private.order_number restart with 8800000;
+    alter sequence public.order_history_id_seq restart with 8800000;
+    alter sequence public.service_terms_version_seq restart with 8800000;
     update private.tracking_gateway set secret_digest = extensions.digest(gateway, 'sha256') where id;
     assert found, 'credencial técnica de desenvolvimento ausente';
     assert not has_function_privilege('anon', 'public.mct_open_tracking(text,text,text)', 'execute'), 'acesso antigo continua permitido';
@@ -73,9 +78,17 @@ begin
     assert not exists(select from public.customers where name='Cadastro que deve ser revertido'), 'cadastro parcial permaneceu';
 
     perform public.mct_change_status(id_a,'em_diagnostico',null,null);
-    terms_version := public.mct_publish_terms('Termos fictícios', 'Texto fictício de teste.');
-    select id into strict terms_id from public.service_terms where version=terms_version;
-    perform public.mct_issue_quote(id_a,null,null,'[{"kind":"servico","description":"Serviço fictício","quantity":1,"unit_cents":1000}]',0,terms_id);
+    if to_regprocedure('public.mct_issue_commercial_quote(uuid,text,jsonb,bigint,jsonb)') is null then
+      terms_version := public.mct_publish_terms('Termos fictícios', 'Texto fictício de teste.');
+      select id into strict terms_id from public.service_terms where version=terms_version;
+      perform public.mct_issue_quote(id_a,null,null,'[{"kind":"servico","description":"Serviço fictício","quantity":1,"unit_cents":1000}]',0,terms_id);
+    else
+      perform public.mct_save_commercial('identificacao','{"name":"Operador fictício","cpf":"01234567890","address":"Endereço exclusivamente fictício"}');
+      terms_version := public.mct_publish_commercial_terms('Termos fictícios','Texto fictício de teste.',true,false);
+      commercial_quote := public.mct_issue_commercial_quote(id_a,null,
+        '[{"kind":"servico","description":"Serviço fictício","quantity":1,"unit_cents":1000}]',0,'{}');
+      perform public.mct_record_quote_receipt(id_a,commercial_quote,(now() at time zone 'America/Sao_Paulo')::date,'presencial','Recibo fictício');
+    end if;
     decision_code := public.mct_rotate_decision(id_a,false);
     assert public.mct_tracking_admin(id_a)->>'sealed'=sealed, 'código mudou depois do status ou orçamento';
     reset role;

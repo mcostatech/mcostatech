@@ -11,6 +11,7 @@ import { chromium } from "playwright-core";
 const code = "ab".repeat(18);
 const session = "bc".repeat(18);
 const decisionCode = "cd".repeat(18);
+const protocolId = "60000000-0000-4000-8000-000000000001";
 const digits = "038155";
 const adminId = "10000000-0000-4000-8000-000000000001";
 const customerId = "30000000-0000-4000-8000-000000000001";
@@ -33,10 +34,16 @@ const sample = {
   expectedDate: "2026-12-30", expectedDiagnosis: null, diagnosedOn: "2026-12-13",
   readyAt: null, deliveredAt: null, problem: "Problema fictício autorizado.", diagnosis: "Diagnóstico público fictício.",
   intake: "Item sintético recebido.", message: null,
+  requestsAvailable: true, requests: [],
+  pickup: { noticeOn: "2026-12-01", deadline: "2027-01-30", deliveredOn: null, elapsed: 20,
+    daysRemaining: 40, policyVersion: 1, freeDays: 15, dailyCents: 250, conditions: "Política de teste previamente acordada.",
+    chargeStartsOn: "2026-12-17", billableDays: 5, estimatedCents: 1250, review: null, agreedCents: null },
   notices: [{ title: "Comunicado fictício", description: "Apenas uma fixture.", priority: 1 }],
   quote: {
     version: 1, description: "Condição fictícia.", totalCents: 4200, discountCents: 800,
     issuedAt: "2026-12-13T14:00:00Z", validUntil: "2026-12-31", expired: false, canDecide: true,
+    receiptOn: "2026-12-24", paymentMethods: ["pix", "credito"], paymentCondition: "Na conclusão do serviço",
+    expectedStart: "2026-12-29", expectedFinish: "2026-12-30", warrantyNotes: "Garantia adicional fictícia.",
     terms: { version: 1, title: "Termos fictícios", body: "Texto sintético para a impressão de teste." },
     approval: null,
     items: [{ kind: "servico", description: "Serviço fictício", quantity: 2, unitCents: 2500, totalCents: 5000 }],
@@ -107,6 +114,19 @@ function startFixture() {
     if (path.endsWith("/mct_resume_tracking")) result = sessionOpen && remembered && data.p_code === code && !revoked;
     if (path.endsWith("/mct_close_tracking") && data.p_session === session) sessionOpen = false;
     if (path.endsWith("/mct_portal_snapshot") && data.p_session === session && sessionOpen && !revoked) result = published;
+    if (path.endsWith("/mct_submit_portal_request") && data.p_session === session && sessionOpen && !revoked && data.p_kind === "garantia") {
+      if (published.requests.length === 0) published.requests.push({ id: protocolId, kind: "garantia", status: "recebida",
+        createdAt: "2026-12-16T14:00:00Z", reviewedAt: null, customerMessage: null });
+      result = protocolId;
+    }
+    if (path.endsWith("/mct_order_operations")) result = { pickup: published.pickup, requests: [], retentionDueOn: null,
+      warrantyReference: null, policyVersion: 1, activePolicyVersion: null, executionStartedAt: null };
+    if (path.endsWith("/mct_commercial_settings")) result = { quoteDays: 7, pickupDays: 60, backupDays: 30, warrantyDays: 90,
+      providerReady: false, storageDailyCents: 250, storageFreeDays: 15, policyVersion: null, storageActive: false,
+      storageEffectiveOn: null, storageTermsId: null };
+    if (path.endsWith("/mct_order_queue")) result = {
+      count: 1, items: [{ id: orderId, order_number: sample.number, status: sample.status, received_at: sample.receivedAt }],
+    };
     if (path.endsWith("/mct_public_notices")) result = [];
     if (path.endsWith("/mct_is_admin")) result = true;
     if (path.endsWith("/mct_find_order_customers")) {
@@ -155,6 +175,9 @@ function startFixture() {
   }, finish: () => {
     published.status = "entregue";
     published.deliveredAt = "2026-12-15T15:00:00Z";
+    published.pickup.deliveredOn = "2026-12-15";
+    published.pickup.daysRemaining = null;
+    published.warrantyReference = "2027-03-15";
     published.timeline.push({ status: "entregue", date: published.deliveredAt, message: null });
   } };
 }
@@ -414,6 +437,14 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
       assert(await page.locator(".order-specs").getByText("GPU fictícia").isVisible());
       assert(await page.getByText("Especificação fictícia.", { exact: true }).isVisible());
       assert(await page.getByText("Etapa atual").isVisible());
+      assert(await page.getByText(/Condição de pagamento.*conclusão do serviço/).isVisible());
+      assert(await page.getByText("Estimativa de armazenamento", { exact: true }).isVisible());
+      const requestPanel = page.locator("section").filter({ has: page.getByRole("heading", { name: "Cancelamento, arrependimento e garantia" }) }).last();
+      await requestPanel.getByLabel("O que deseja solicitar").selectOption("garantia");
+      await requestPanel.getByLabel("Confirmo o envio para esta ordem.").check();
+      await requestPanel.getByRole("button", { name: "Enviar solicitação" }).click();
+      await page.getByRole("status").filter({ hasText: "Solicitação recebida. Protocolo" }).waitFor();
+      assert(await requestPanel.getByText("Protocolo " + protocolId + " ·", { exact: false }).isVisible());
       const response = await fetch(app.origin + "/rastreamento", { redirect: "manual" });
       assert.equal(response.headers.get("referrer-policy"), "no-referrer");
       assert.match(response.headers.get("x-robots-tag"), /noindex/);
@@ -467,11 +498,11 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
       await page.emulateMedia({ reducedMotion: "reduce" });
       const portalTheme = page.getByRole("button", { name: /Ativar tema/ });
       if (await page.locator("html").getAttribute("data-theme") === "dark") await portalTheme.click();
-      assert.deepEqual(await accessibilityViolations(page, ".order-timeline"), []);
+      assert.deepEqual(await accessibilityViolations(page), [], "Ordem no tema claro");
       await captureTimeline(timeline, "desktop-claro");
       await capture(page, "12-acompanhamento-desktop-claro");
       await portalTheme.click();
-      assert.deepEqual(await accessibilityViolations(page, ".order-timeline"), []);
+      assert.deepEqual(await accessibilityViolations(page), [], "Ordem no tema escuro");
       await captureTimeline(timeline, "desktop-escuro");
       await capture(page, "13-acompanhamento-desktop-escuro");
       await page.setViewportSize({ width: 390, height: 844 });
@@ -503,6 +534,8 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
       await capture(page, "15-ordem-concluida");
       await page.emulateMedia({ media: "print" });
       assert(await page.getByRole("button", { name: "Imprimir ou salvar PDF" }).isHidden());
+      assert(await page.getByRole("button", { name: "Enviar solicitação" }).isHidden());
+      assert(await page.getByText(/Referência dos 90 dias/).isVisible());
       assert(await page.getByText("Texto sintético para a impressão de teste.").isVisible());
       const pdf = await page.pdf({ format: "A4", preferCSSPageSize: true,
         path: process.env.MCT_BROWSER_ARTIFACTS ? resolve(process.env.MCT_BROWSER_ARTIFACTS, "16-ordem-a4.pdf") : undefined });
@@ -520,7 +553,7 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
       const expires = Math.floor(Date.now() / 1000) + 3600;
       const jwt = [jwtPart({ alg: "HS256", typ: "JWT" }), jwtPart({ exp: expires, sub: adminId, role: "authenticated" }), "bnN5bnRo"].join(".");
       const authState = { access_token: jwt, refresh_token: "refresh-ficticio", expires_at: expires, user: fixtureUser };
-      const desk = await browser.newContext({ viewport: { width: 1440, height: 950 }, colorScheme: "light" });
+      const desk = await browser.newContext({ viewport: { width: 1440, height: 950 }, colorScheme: "light", reducedMotion: "reduce" });
       const cookie = "base64-" + Buffer.from(JSON.stringify(authState)).toString("base64url");
       await desk.addCookies([{ name: "mct-admin-session", value: cookie, url: app.origin }]);
       const admin = await desk.newPage();
@@ -583,6 +616,8 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
       await admin.getByRole("button", { name: "Confirmar e criar OS" }).click();
       await admin.waitForURL("**/admin/ordens/" + orderId + "?criada=1");
       await admin.getByText(/Ordem criada/).waitFor();
+      assert(await admin.getByText("Retirada, devolução e armazenamento", { exact: true }).isVisible());
+      assert(await admin.getByText("Backup dos arquivos do equipamento", { exact: true }).isVisible());
       await capture(admin, "08-ordem-administrativa");
       for (let repeat = 0; repeat < 2; repeat++) {
         await admin.getByRole("button", { name: "Mostrar código e link" }).click();
@@ -607,6 +642,22 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
       await admin.getByLabel("Descrição", { exact: true }).first().fill("O atendimento de teste retorna na segunda-feira.");
       await admin.getByRole("heading", { name: "Aviso fictício de recesso" }).waitFor();
       await capture(admin, "09-comunicados");
+      await admin.goto(app.origin + "/admin/ordens?pendencia=proxima");
+      assert.equal(await admin.getByLabel("Pendência").inputValue(), "proxima");
+      assert(await admin.getByRole("link", { name: sample.number }).isVisible());
+      await admin.goto(app.origin + "/admin/configuracoes");
+      await admin.getByRole("heading", { name: "Guarda e armazenamento" }).waitFor();
+      assert.equal(await admin.locator("html").getAttribute("data-theme"), "light");
+      assert(await admin.getByText(/Cobrança desabilitada.*2,50/).isVisible());
+      assert(await admin.getByText("Identificação legal pendente.", { exact: true }).isVisible());
+      assert.equal(await admin.getByRole("button", { name: "Publicar versão", exact: true }).count(), 0);
+      assert.deepEqual(await accessibilityViolations(admin), [], "Configurações no tema claro");
+      await capture(admin, "17-configuracoes-comerciais");
+      await admin.getByRole("button", { name: "Ativar tema escuro" }).click();
+      assert.equal(await admin.locator("html").getAttribute("data-theme"), "dark");
+      assert.deepEqual(await accessibilityViolations(admin), [], "Configurações no tema escuro");
+      await admin.setViewportSize({ width: 320, height: 844 });
+      assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
       await desk.close();
     });
 
