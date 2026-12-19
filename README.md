@@ -51,6 +51,7 @@ O arquivo `.env.example` lista as variáveis públicas e as credenciais técnica
 - [Plano de implementação](docs/PLANO-DE-IMPLEMENTACAO.md) e [progresso](docs/PROGRESSO.md)
 - [Especificação da experiência do cliente](docs/ESPECIFICACAO-FUNCIONAL.md) e [arquitetura](docs/ARQUITETURA.md)
 - [Banco de dados e permissões](docs/BANCO-DE-DADOS.md) e [segurança](docs/SEGURANCA.md)
+- [Auditoria de segurança e LGPD](docs/AUDITORIA-SEGURANCA-LGPD.md)
 - [Configuração externa acompanhada](docs/CONFIGURACAO-EXTERNA.md), [auditoria da v2.0](docs/ENTREGA.md#auditoria-final-da-v20) e [preparação para publicação](docs/PUBLICACAO.md)
 - [Preview protegido na Vercel](docs/PREVIEW-VERCEL.md)
 - [Condições comerciais e operação](docs/CONDICOES-COMERCIAIS.md) e [roteiro de revisão visual](docs/AUDITORIA-VISUAL.md)

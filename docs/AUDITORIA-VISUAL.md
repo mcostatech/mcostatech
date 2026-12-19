@@ -21,3 +21,10 @@ Implementação funcional em revisão. Aprovação visual pendente pelo respons�
 | Impressão | Na prévia e no portal, use **Imprimir ou salvar PDF** e A4. Confira quebra entre páginas, totais, termos e ausência de controles e credenciais. |
 
 Em cada tela use 320–390 px (celular), 768–1024 px (intermediário) e 1440 px ou mais (desktop). Alterne claro e escuro e navegue com Tab, Shift+Tab, Enter e Escape. Confira que campos e mensagens permanecem legíveis com zoom e que datas e valores extensos não causam rolagem horizontal. Ao registrar uma observação, anote a rota, dimensão, tema e estado da ordem fictícia.
+
+## Refinamento da landing e do painel
+
+- Na landing, navegue para baixo e para cima pelos links da navbar e use voltar no navegador. Confira título visível, fechamento do menu móvel, ícones centralizados, quatro cards em uma, duas e quatro colunas e a conexão sequencial de **Como funciona**. Com JavaScript desligado ou movimento reduzido, confira as seis etapas estáticas. A ligação com o Perfil da Empresa no Google fica em **Contato**. A seção de avaliações depende de três avaliações autorizadas.
+- Na configuração que contém o GA4, verifique o banner nos dois temas, inclusive perto da área segura e da barra móvel de WhatsApp. Recuse, recarregue e confira o rodapé. Abra **Preferências de cookies**, aceite e revogue de novo. Use os passos de teste interceptado para evitar enviar eventos de revisão ao GA4.
+- Na **Visão geral**, em **Ordens** e em **Equipamentos**, confirme a coluna Cliente e o link para o cadastro. Em um celular, cada registro apresenta os rótulos das colunas junto aos valores. Teste os filtros e a paginação. Na tela de login confira a alternância da senha e a recuperação. Na entrada do rastreamento confira a mensagem contextual de WhatsApp.
+- As capturas desta rodada ficaram em `test-results/refinamento-v2/`, com variantes `light` e `dark`, relatório Lighthouse e PDF A4. As telas privadas nas capturas usam apenas respostas fictícias. [Resultados](TESTES.md#refinamento-visual-e-auditoria-de-19122026)

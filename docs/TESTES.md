@@ -134,3 +134,18 @@ Depois do provisionamento autorizado, o catálogo confirmou o perfil ativo do us
 Após autorização e aplicação da 012 em desenvolvimento, execute sequencialmente `supabase/tests/refinamento.sql` e `supabase/tests/condicoes_comerciais.sql` pela CLI com a referência explícita `tjbzqqouyacoumukqdzl`. Cada suíte usa dados sintéticos e reverte sua subtransação. A rodada parcial de SQL deixou pendentes a emissão, a confirmação de recebimento, a expiração e a aprovação de uma versão comercial. O navegador desta rodada teve respostas simuladas do Supabase. Ele não valida o Auth real nem a nova emissão contra PostgREST.
 
 As capturas e o PDF sintéticos ficam em `test-results/revisao-comercial/`, ignorado pelo Git. Esta rodada não usou aparelhos físicos, leitores de tela, Preview nem o Supabase de produção.
+
+## Refinamento visual e auditoria de 19/12/2026
+
+| Verificação | Resultado |
+| --- | --- |
+| Instalação, código e dependências | `npm ci` em pasta limpa, `npm audit` com zero alertas conhecidos, lint, TypeScript, nove testes de regras e build aprovados. `/`, privacidade, sitemap e robots permanecem estáticos. |
+| Chrome 153 e Edge 159 | 11 resultados aprovados em cada navegador, com GA4 interceptado e axe-core. A landing passou em 32 larguras de 320 a 2560 px. A suíte verificou âncoras e menu, tema, serviços em uma, duas e quatro colunas, os cinco segmentos que conectam as seis etapas, redução de movimento, ausência de avaliações insuficientes, foco por teclado e reflow dos serviços com texto a 200% em 320 px. |
+| Área privada em navegador sintético | Cabeçalhos privados e nonce em cada documento, login e revelação da senha, redirecionamento sem sessão, formulário de recuperação com resposta genérica, vínculo de clientes em ordens e equipamentos, filtro de pendências, negativa de perfil sem permissão no adaptador, etapas de abertura, aprovação, sessões do portal e PDF A4. O axe verificou landing, rastreamento, ordem, painel, configurações e login em ambos os temas, sem violações nas regras exercitadas. |
+| Lighthouse 13.9.0 | Performance, acessibilidade, boas práticas e SEO com 100 em uma medição local da landing. LCP de 0,8 s, CLS 0 e TBT de 30 ms. A medição foi feita sem consentimento de Analytics. |
+| SQL em `mcostatech-dev` | Depois de aplicar 012 e 013, `refinamento.sql` e `condicoes_comerciais.sql` passaram com reversão das fixtures. Conferiram recusa a usuário sem perfil e perfil inativo, emissão e decisão de orçamento, sessões de ordens distintas, limitação persistente e expiração. A reexecução separou os documentos fictícios do cliente e do prestador para distinguir a projeção contratual da exposição de dados de verificação. |
+| Catálogo e Data API de desenvolvimento | 12 tabelas públicas e nove privadas com RLS, 22 políticas, 56 funções e zero grants diretos indevidos pesquisados. A Data API negou consultas anônimas com `limit=0` nas 12 tabelas (HTTP 401) e rejeitou o schema privado (HTTP 406). |
+
+O Chrome e o Edge usaram respostas HTTP de teste para Auth, banco e Analytics. As duas suítes SQL exercitaram o PostgreSQL hospedado com papéis simulados e dados sintéticos revertidos. Recuperação por e-mail real, MFA, navegadores Firefox e WebKit, leitores de tela, dispositivos físicos, Preview e produção ficaram fora desta rodada. A análise do axe não cobre todos os critérios WCAG. A política privada depende de renderização por requisição e foi conferida no build local.
+
+Capturas e PDF de revisão ficam em `test-results/refinamento-v2/`. O mesmo diretório contém `lighthouse.json`. Os artefatos permanecem fora do Git.

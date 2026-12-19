@@ -7,6 +7,7 @@
 | 010 | Cria configuração e versões de política no esquema privado, completa horários ausentes, preserva a versão dos termos e estende o orçamento com pagamento, prazo, despesas e recebimento documentado. |
 | 011 | Adiciona registros de retirada e backup de arquivos à OS, solicitações privadas, filtros operacionais e projeções explícitas. O fluxo serializa pedidos e transições relevantes com lock na ordem. |
 | 012 | Corrige a referência de despesa adicional na função de emissão comercial. |
+| 013 | Habilita RLS nas seis tabelas privadas de credenciais, sessões e limites que já tinham acesso direto revogado. |
 
 Os novos campos são aditivos, com tratamento distinto para orçamentos legados. Clientes e o portal continuam sem leitura direta das tabelas. As RPCs administrativas validam perfil ativo e usam `search_path` fixo. A RPC anônima de solicitação exige sessão da ordem, gateway e limitação de origem. Os registros de auditoria usam as tabelas existentes, complementados pelo protocolo de solicitação.
 
