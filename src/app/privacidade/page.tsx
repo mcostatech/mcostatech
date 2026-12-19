@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { contact, contactLinks, siteUrl } from "../../lib/contact";
 
 export const metadata: Metadata = {
@@ -12,7 +11,7 @@ export default function PrivacyPage() {
   return (
     <main className="container section legal-copy">
       <h1>Privacidade</h1>
-      <p>Minuta para revisão da MCosta Tech.</p>
+      <p>Minuta 0.2 · revista em 19 de dezembro de 2026. Vigência a confirmar após aprovação.</p>
       <h2>Responsável pelo tratamento</h2>
       <p>A MCosta Tech presta serviços de informática por meio de pessoa física. O canal de privacidade é{" "}
         <a className="text-link" {...contactLinks.email}>{contact.email}</a>.
@@ -36,11 +35,8 @@ export default function PrivacyPage() {
         são canais de contato. Quando necessário ao serviço autorizado, compartilhamos apenas os dados necessários com prestadores técnicos envolvidos.
         A infraestrutura pode tratar dados fora do Brasil, observados os requisitos aplicáveis à transferência internacional.</p>
       <h2>Preferências e medição</h2>
-      <p>O navegador guarda sua escolha de tema. Quando a medição estiver
-        configurada, o Google Analytics só é carregado na página inicial após
-        aceite. A medição conta visualizações da página inicial e interações
-        com os serviços e canais de atendimento. Você pode aceitar, recusar ou alterar a preferência no rodapé da página inicial.
-        A medição fica restrita à página inicial.</p>
+      <p>Os cookies de sessão são necessários quando você entra no painel ou confirma o acesso a uma ordem. O navegador guarda localmente a preferência de tema e a escolha sobre a medição.</p>
+      <p>O Google Analytics é opcional e só é carregado na página inicial após aceite. A medição conta visualizações da página inicial e interações com serviços e canais de atendimento. Use <strong>Preferências de cookies</strong> no rodapé para alterar ou revogar sua escolha.</p>
       <h2>Segurança</h2>
       <p>O sistema usa autenticação, controle de acesso, credenciais protegidas, comunicação criptografada e políticas de segurança
         do banco para reduzir riscos de acesso, alteração ou divulgação indevida.</p>
@@ -54,7 +50,10 @@ export default function PrivacyPage() {
         <a className="text-link" {...contactLinks.email}>{contact.email}</a>.</p>
       <h2>Atualizações</h2>
       <p>Esta política pode ser atualizada para refletir mudanças nos serviços, nas tecnologias, nos procedimentos ou nas normas aplicáveis.</p>
-      <div className="hero__actions"><Link className="btn btn--secondary" href="/">Voltar ao início</Link></div>
+      <div className="hero__actions">
+        {// eslint-disable-next-line @next/next/no-html-link-for-pages -- O retorno à landing usa a política de scripts do novo documento.
+        <a className="btn btn--secondary" href="/">Voltar ao início</a>}
+      </div>
     </main>
   );
 }

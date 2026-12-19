@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { analyticsConsentKey, conversion } from "../lib/analytics";
 import { siteUrl } from "../lib/contact";
 
@@ -29,6 +29,30 @@ export function LandingAnalytics({ measurementId }: { measurementId: string }) {
   const [preference, setPreference] = useState<Preference | null>(null);
   const [editing, setEditing] = useState(false);
   const [ready, setReady] = useState(false);
+  const banner = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const preferencesButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  const showBanner = ready && (preference === null || editing);
+
+  useEffect(() => {
+    const box = banner.current;
+    if (!showBanner || !box) {
+      if (restoreFocus.current) preferencesButton.current?.focus();
+      restoreFocus.current = false;
+      return;
+    }
+    if (editing) heading.current?.focus({ preventScroll: true });
+    const reserveSpace = () => box.parentElement?.style.setProperty("--privacy-banner-height", `${box.offsetHeight}px`);
+    reserveSpace();
+    const observer = new ResizeObserver(reserveSpace);
+    observer.observe(box);
+    const container = box.parentElement;
+    return () => {
+      observer.disconnect();
+      container?.style.removeProperty("--privacy-banner-height");
+    };
+  }, [editing, showBanner]);
 
   useEffect(() => {
     // Lê a preferência depois da hidratação, desde que o navegador permita armazenamento.
@@ -96,6 +120,7 @@ export function LandingAnalytics({ measurementId }: { measurementId: string }) {
   }, [measurementId, preference]);
 
   function choose(value: Preference) {
+    restoreFocus.current = editing;
     if (value === "denied") {
       window[`ga-disable-${measurementId}`] = true;
       const domain = new URL(siteUrl).hostname;
@@ -120,15 +145,24 @@ export function LandingAnalytics({ measurementId }: { measurementId: string }) {
   if (!ready) return null;
   return (
     <div className="privacy-control">
-      {preference !== null && !editing ? (
-        <button className="text-link" type="button" onClick={() => setEditing(true)}>Preferências de medição</button>
+      {!showBanner ? (
+        <button ref={preferencesButton} className="text-link" type="button" onClick={() => setEditing(true)}>Preferências de cookies</button>
       ) : (
-        <section aria-label="Preferências de medição">
-          <p>Com sua autorização, usamos o Google Analytics para contar visitas à página inicial e interações com os serviços e canais de atendimento.</p>
-          <p><a className="text-link" href="/privacidade">Como tratamos os dados</a></p>
+        <section className="privacy-banner" ref={banner} aria-labelledby="privacy-banner-title"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && editing) {
+              restoreFocus.current = true;
+              setEditing(false);
+            }
+          }}>
+          <div>
+            <h2 id="privacy-banner-title" ref={heading} tabIndex={-1}>Sua privacidade</h2>
+            <p>Com sua permissão, o Google Analytics mede visitas e interações na página inicial. Cookies necessários continuam funcionando conforme o uso do site.</p>
+            <a className="text-link" href="/privacidade">Política de Privacidade</a>
+          </div>
           <div className="privacy-control__actions">
-            <button className="btn btn--secondary btn--sm" type="button" onClick={() => choose("granted")}>Aceitar medição</button>
-            <button className="btn btn--secondary btn--sm" type="button" onClick={() => choose("denied")}>Recusar medição</button>
+            <button className="btn btn--secondary" type="button" onClick={() => choose("granted")}>Aceitar opcionais</button>
+            <button className="btn btn--secondary" type="button" onClick={() => choose("denied")}>Recusar opcionais</button>
           </div>
         </section>
       )}
