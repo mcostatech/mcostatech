@@ -10,6 +10,17 @@ export function PageEffects() {
 
     if (!("IntersectionObserver" in window)) return;
 
+    const process = document.querySelector<HTMLOListElement>(".process");
+    const processObserver = new IntersectionObserver(([entry], observer) => {
+      if (!process || !entry?.isIntersecting) return;
+      process.dataset.progress = "playing";
+      observer.disconnect();
+    }, { rootMargin: "0px 0px -15% 0px" });
+    if (process && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      process.dataset.progress = "waiting";
+      processObserver.observe(process);
+    }
+
     const revealTargets = document.querySelectorAll(".reveal");
     const revealObserver = new IntersectionObserver((entries, observer) => {
       for (const entry of entries) {
@@ -40,6 +51,8 @@ export function PageEffects() {
     return () => {
       revealObserver.disconnect();
       contactObserver.disconnect();
+      processObserver.disconnect();
+      if (process) delete process.dataset.progress;
       revealTargets.forEach((target) => target.classList.remove("reveal-pending"));
       if (bar) {
         bar.dataset.hidden = "false";

@@ -71,8 +71,10 @@
 .theme-toggle {
   display: grid;
   place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
   border-radius: var(--radius-pill);
   border: var(--border-thin);
   color: var(--color-text);
@@ -86,8 +88,8 @@
 }
 
 .theme-toggle svg {
-  width: 1.15rem;
-  height: 1.15rem;
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 /* ===== Botão hambúrguer ===== */
@@ -321,10 +323,21 @@
 
 /* ===== Cartões de serviço ===== */
 .service-card {
-  border-left: 3px solid var(--color-accent);
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
+  gap: var(--space-xs);
+  padding: clamp(1rem, 1.6vw, 1.4rem);
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow-sm);
+}
+
+.service-card header { display: flex; align-items: center; gap: var(--space-xs); }
+.service-card:focus-within { border-color: var(--color-primary); }
+@media (hover: hover) {
+  .service-card:hover { border-color: var(--color-accent); }
+}
+@media (min-width: 1080px) {
+  .service-card header { align-items: flex-start; flex-direction: column; }
 }
 
 .service-card__icon {
@@ -332,6 +345,7 @@
   height: 2.5rem;
   display: grid;
   place-items: center;
+  flex: none;
   border-radius: var(--radius-sm);
   background: var(--color-surface-alt);
   color: var(--color-primary);
@@ -356,6 +370,8 @@
   flex-direction: column;
   gap: var(--space-2xs);
   font-size: var(--fs-sm);
+  padding-block-start: var(--space-xs);
+  border-block-start: var(--border-thin);
 }
 
 .service-card li {
@@ -375,43 +391,64 @@
   background: var(--color-accent);
 }
 
-@media (max-width: 380px) {
-  .service-card {
-    overflow-wrap: anywhere;
-  }
-}
-
 /* ===== Timeline "Como funciona" ===== */
 .process-step {
-  flex: 1;
   display: flex;
   gap: var(--space-sm);
   position: relative;
   padding-bottom: var(--space-md);
-  padding-left: var(--space-md);
-  margin-left: 1.05rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  --process-delay: 0ms;
+  --process-start: scaleY(0);
 }
 
-.process-step:not(:last-child) {
-  border-left: 2px solid var(--color-border);
+.process-step:not(:last-child)::before,
+.process-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 1.05rem;
+  inset-inline-start: calc(1.05rem - 1px);
+  width: 2px;
+  height: 100%;
+  transform-origin: top left;
+  background: var(--color-border);
+}
+
+.process-step:not(:last-child)::after { background: var(--color-primary); }
+.process-step:nth-child(2) { --process-delay: 230ms; }
+.process-step:nth-child(3) { --process-delay: 460ms; }
+.process-step:nth-child(4) { --process-delay: 690ms; }
+.process-step:nth-child(5) { --process-delay: 920ms; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .process[data-progress="waiting"] .process-step::after { transform: var(--process-start); }
+  .process[data-progress="playing"] .process-step::after {
+    animation: process-connection 230ms linear var(--process-delay) both;
+  }
+  @keyframes process-connection { from { transform: var(--process-start); } to { transform: none; } }
 }
 
 @media (min-width: 900px) {
   .process-step {
+    flex: 1 1 0;
     flex-direction: column;
-    padding-bottom: 0;
-    padding-left: 0;
-    padding-top: var(--space-md);
-    margin-left: 0;
+    padding: 0 var(--space-sm) 0 0;
+    --process-start: scaleX(0);
   }
 
-  .process-step:not(:last-child) {
-    border-left: none;
-    border-top: 2px solid var(--color-border);
+  .process-step:not(:last-child)::before,
+  .process-step:not(:last-child)::after {
+    inset-block-start: calc(1.05rem - 1px);
+    inset-inline-start: 1.05rem;
+    width: 100%;
+    height: 2px;
   }
 }
 
 .process-step__index {
+  position: relative;
+  z-index: 1;
   flex-shrink: 0;
   width: 2.1rem;
   height: 2.1rem;
@@ -423,14 +460,6 @@
   font-family: var(--font-display);
   font-weight: 800;
   font-size: var(--fs-sm);
-  margin-left: -1.05rem;
-}
-
-@media (min-width: 900px) {
-  .process-step__index {
-    margin-left: 0;
-    margin-top: -1.05rem;
-  }
 }
 
 .process-step h3 {

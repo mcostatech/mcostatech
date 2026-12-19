@@ -200,11 +200,10 @@ export function ServiceSections() {
             </p>
           </div>
 
-          <div className="grid grid--4">
+          <div className="grid service-grid">
             {services.map(({ title, description, icon, items }) => (
               <article className="card service-card reveal" key={title}>
-                <span className="service-card__icon">{icon}</span>
-                <h3>{title}</h3>
+                <header><span className="service-card__icon">{icon}</span><h3>{title}</h3></header>
                 <p>{description}</p>
                 <ul>
                     {items.map((item) => {
@@ -236,9 +235,9 @@ export function ServiceSections() {
             </p>
           </div>
 
-          <ol className="process">
+          <ol className="process" role="list">
             {steps.map(({ title, description }, index) => (
-              <li className="process-step reveal" key={title}>
+              <li className="process-step" key={title}>
                 <span className="process-step__index" aria-hidden="true">{index + 1}</span>
                 <div>
                   <h3>{title}</h3>

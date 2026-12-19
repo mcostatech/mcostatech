@@ -64,6 +64,10 @@
   grid-template-columns: repeat(2, 1fr);
 }
 
+.service-grid { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .service-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1080px) { .service-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
 @media (min-width: 640px) {
   .grid--2 {
     grid-template-columns: repeat(2, 1fr);
@@ -123,13 +127,11 @@
 .process {
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
 }
 
 @media (min-width: 900px) {
   .process {
     flex-direction: row;
-    gap: var(--space-sm);
   }
 }
 
@@ -173,7 +175,7 @@
 
 /* Reserva espaço para a barra fixa mobile não sobrepor o rodapé/formulário */
 @media (max-width: 767px) {
-  body {
+  body:has(.mobile-cta-bar) {
     padding-bottom: 4.25rem;
   }
 
