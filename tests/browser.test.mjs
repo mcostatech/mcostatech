@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createCipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -12,7 +12,10 @@ const code = "ab".repeat(18);
 const session = "bc".repeat(18);
 const decisionCode = "cd".repeat(18);
 const protocolId = "60000000-0000-4000-8000-000000000001";
-const digits = "038155";
+const pin = "00381550";
+const pinSecret = "5e".repeat(32);
+const codeDigest = createHash("sha256").update(code).digest("hex");
+const pinDigest = createHmac("sha256", Buffer.from(pinSecret, "hex")).update(`mcosta:tracking-pin:v1:${codeDigest}:${pin}`).digest("hex");
 const adminId = "10000000-0000-4000-8000-000000000001";
 const customerId = "30000000-0000-4000-8000-000000000001";
 const machineId = "40000000-0000-4000-8000-000000000001";
@@ -104,8 +107,8 @@ function startFixture() {
       response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(fixtureUser));
       return;
     }
-    if (path.endsWith("/mct_verify_tracking")) {
-      const allowed = data.p_code === code && data.p_digits === digits && !revoked;
+    if (path.endsWith("/mct_verify_tracking_pin")) {
+      const allowed = data.p_code_digest === codeDigest && data.p_pin_digest === pinDigest && !revoked;
       if (allowed) {
         sessionOpen = true;
         remembered = data.p_remember === true;
@@ -135,8 +138,9 @@ function startFixture() {
     if (path.endsWith("/mct_find_order_customers")) {
       result = [{ id: customerId, name: customerFixture.name, phoneHint: "•••• 8155" }];
     }
-    if (path.endsWith("/mct_open_service_order")) result = orderId;
-    if (path.endsWith("/mct_tracking_admin")) result = { sealed, reference: orderId, blocked: false, expiresAt: null };
+    if (path.endsWith("/mct_open_order_with_pin")) result = { id: orderId, pinIssued: /^[a-f0-9]{64}$/.test(data.p_pin_digest) };
+    if (path.endsWith("/mct_tracking_admin")) result = { sealed, reference: orderId, blocked: false, expiresAt: null, codeDigest, pinVersion: orderId };
+    if (path.endsWith("/mct_reset_tracking_pin")) result = data.p_code_digest === codeDigest && /^[a-f0-9]{64}$/.test(data.p_pin_digest);
     if (path.endsWith("/mct_decide_portal")) {
       result = sessionOpen && data.p_session === session && data.p_code === decisionCode &&
         data.p_version === 1 && data.p_terms_version === 1 && !published.quote.approval;
@@ -235,6 +239,7 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_ui_test_only",
       MCOSTA_GATEWAY_SECRET: "9a".repeat(32),
       MCOSTA_TRACKING_ENCRYPTION_KEY: encryptionKey,
+      MCOSTA_TRACKING_PIN_SECRET: pinSecret,
     });
     browser = await chromium.launch({ executablePath: browserPath, headless: true });
     console.log("Navegador", browser.version());
@@ -536,24 +541,25 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
       const link = app.origin + "/rastreamento/acesso#" + code;
       await page.goto(link);
       const access = page.getByRole("button", { name: "Acessar minha OS" });
-      const identifier = page.getByLabel("Dígitos de verificação");
+      const identifier = page.getByLabel("PIN de acesso");
       await identifier.waitFor();
       await capture(page, "10-verificacao-link");
       assert.equal(await page.getByText(sample.number).count(), 0);
-      await identifier.fill("03815");
+      await identifier.fill("038155");
       assert(await access.isDisabled());
-      await identifier.fill("999998");
+      await identifier.fill("99999998");
       await access.click();
       await page.getByRole("alert").filter({ hasText: /Não foi possível confirmar/ }).waitFor();
-      await identifier.fill(digits);
+      await identifier.fill(pin);
       await page.getByRole("checkbox", { name: /Lembrar acesso/ }).check();
       await identifier.press("Enter");
       await page.waitForURL("**/rastreamento/ordem");
       assert.equal(new URL(page.url()).hash, "");
-      assert(requests.every((url) => !url.includes(code) && !url.includes(session)));
+      assert(requests.every((url) => !url.includes(code) && !url.includes(session) && !url.includes(pin)));
       const cookie = (await context.cookies()).find((entry) => entry.name === "mct-tracking");
       assert(cookie?.httpOnly && cookie.path === "/rastreamento" && cookie.sameSite === "Strict");
-      assert(cookie.expires - Date.now() / 1000 > 29 * 86400);
+      const expiresAfter = cookie.expires - Date.now() / 1000;
+      assert(expiresAfter > 86_300 && expiresAfter <= 86_400);
       await page.goto(link);
       await page.waitForURL("**/rastreamento/ordem");
       assert.equal(await page.locator(".order-portal h1").innerText(), sample.number);
@@ -578,7 +584,7 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
       await page.waitForURL("**/rastreamento");
       await capture(page, "11-verificacao-manual");
       await page.getByLabel("Código de rastreamento").fill(code);
-      await identifier.fill(digits);
+      await identifier.fill(pin);
       await access.click();
       await page.waitForURL("**/rastreamento/ordem");
 
@@ -741,11 +747,21 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
       assert.equal(await admin.getByLabel("Acessórios recebidos").inputValue(), "Carregador fictício");
       await continueStep.click();
       await admin.getByRole("button", { name: "Confirmar e criar OS" }).click();
+      assert.match(await admin.getByLabel("PIN de acesso desta ordem").inputValue(), /^[0-9]{8}$/);
+      await admin.getByRole("link", { name: "Abrir ordem de serviço" }).click();
       await admin.waitForURL("**/admin/ordens/" + orderId + "?criada=1");
       await admin.getByText(/Ordem criada/).waitFor();
       assert(await admin.getByText("Retirada, devolução e armazenamento", { exact: true }).isVisible());
       assert(await admin.getByText("Backup dos arquivos do equipamento", { exact: true }).isVisible());
       await capture(admin, "08-ordem-administrativa");
+      await admin.getByText("Redefinir PIN de acesso", { exact: true }).click();
+      admin.once("dialog", (dialog) => dialog.accept());
+      await admin.getByRole("button", { name: "Redefinir PIN", exact: true }).click();
+      const reissuedPin = await admin.getByLabel("PIN de acesso desta ordem").inputValue();
+      assert.match(reissuedPin, /^[0-9]{8}$/);
+      await admin.reload();
+      await admin.getByText("Acompanhamento do cliente", { exact: true }).waitFor();
+      assert.equal(await admin.getByLabel("PIN de acesso desta ordem").count(), 0);
       for (let repeat = 0; repeat < 2; repeat++) {
         await admin.getByRole("button", { name: "Mostrar código e link" }).click();
         const shared = admin.getByLabel("Código de rastreamento");
@@ -754,6 +770,7 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
         const whatsapp = new URL(await admin.getByRole("link", { name: "Compartilhar acompanhamento" }).getAttribute("href"));
         assert.equal(whatsapp.pathname, "/5511999038155");
         assert(whatsapp.searchParams.get("text").includes("/rastreamento/acesso#" + code));
+        assert(!whatsapp.searchParams.get("text").includes(reissuedPin));
         await admin.reload();
       }
       await admin.goto(app.origin + "/admin/ordens/nova");

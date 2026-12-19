@@ -19,6 +19,12 @@ declare
   digest_a text := encode(extensions.digest(code_a, 'sha256'), 'hex');
   digest_b text := encode(extensions.digest(code_b, 'sha256'), 'hex');
   digest_c text := encode(extensions.digest(code_c, 'sha256'), 'hex');
+  pin_a text := encode(extensions.gen_random_bytes(32),'hex');
+  pin_b text := encode(extensions.gen_random_bytes(32),'hex');
+  pin_c text := encode(extensions.gen_random_bytes(32),'hex');
+  new_pin text := encode(extensions.gen_random_bytes(32),'hex');
+  old_version uuid;
+  old_session text := encode(extensions.gen_random_bytes(18),'hex');
   sealed text := 'v1.' || repeat('a', 16) || '.' || repeat('a', 22) || '.' || repeat('a', 48);
   new_customer jsonb := '{"name":"Cliente fictício de teste","phone":"(11) 99903-8155","cpf":"01234567890"}';
   new_machine jsonb := '{"kind":"Notebook","brand":"Marca fictícia","model":"Modelo fictício","technical_specs":"RAM fictícia"}';
@@ -44,6 +50,8 @@ begin
     update private.tracking_gateway set secret_digest = extensions.digest(gateway, 'sha256') where id;
     assert found, 'credencial técnica de desenvolvimento ausente';
     assert not has_function_privilege('anon', 'public.mct_open_tracking(text,text,text)', 'execute'), 'acesso antigo continua permitido';
+    assert to_regprocedure('public.mct_verify_tracking(text,text,boolean,text,text)') is null, 'RPC antiga permanece disponível';
+    assert not has_function_privilege('anon','public.mct_reset_tracking_pin(uuid,text,text,uuid)','execute');
     assert not has_table_privilege('anon','public.customers','SELECT'), 'acesso direto ao cliente';
     assert not has_table_privilege('authenticated','private.tracking_attempts','SELECT'), 'contador visível';
     assert not has_function_privilege('authenticated', 'public.mct_rotate_tracking(uuid,timestamptz,boolean)', 'execute'), 'rotação antiga permitida';
@@ -62,29 +70,29 @@ begin
 
     perform set_config('request.jwt.claim.sub', actor::text, true);
     set local role authenticated;
-    id_a := public.mct_open_service_order(request_id,null,null,new_customer,new_machine,intake,digest_a,sealed,true);
+    id_a := (public.mct_open_order_with_pin(request_id,null,null,new_customer,new_machine,intake,digest_a,sealed,pin_a,true)->>'id')::uuid;
     select customer_id,equipment_id into strict owner_a,machine_a from public.service_orders where id=id_a;
-    assert public.mct_open_service_order(request_id,null,null,new_customer,new_machine,intake,digest_b,sealed,true)=id_a,
+    assert public.mct_open_order_with_pin(request_id,null,null,new_customer,new_machine,intake,digest_b,sealed,pin_b,true)=jsonb_build_object('id',id_a,'pinIssued',false),
       'a repetição da mesma abertura duplicou a ordem';
     assert exists(select from public.order_history where order_id=id_a and next_status='recebido'), 'histórico inicial ausente';
     assert exists(select from public.service_orders where id=id_a and intake_damage='Avaria fictícia'
       and status='recebido' and (received_at at time zone 'America/Sao_Paulo')::date='2026-12-17'), 'recebimento incompleto';
-    id_b := public.mct_open_service_order(gen_random_uuid(),owner_a,machine_a,null,null,intake,digest_b,sealed,false);
-    id_c := public.mct_open_service_order(gen_random_uuid(),owner_a,null,null,new_machine,intake,digest_c,sealed,false);
+    id_b := (public.mct_open_order_with_pin(gen_random_uuid(),owner_a,machine_a,null,null,intake,digest_b,sealed,pin_b,false)->>'id')::uuid;
+    id_c := (public.mct_open_order_with_pin(gen_random_uuid(),owner_a,null,null,new_machine,intake,digest_c,sealed,pin_c,false)->>'id')::uuid;
     select equipment_id into strict machine_c from public.service_orders where id=id_c;
     assert id_a<>id_b and id_b<>id_c and machine_a<>machine_c, 'combinações de cadastro inconsistentes';
     assert (public.mct_find_order_customers('012.345.678-90')->0->>'id')=owner_a::text, 'pesquisa por CPF falhou';
     assert exists(select from jsonb_array_elements(public.mct_find_order_customers('+55 (11) 99903-8155')) as c
       where c->>'id'=owner_a::text and c->>'phoneHint' like '%8155'), 'pesquisa por telefone falhou';
     begin
-      perform public.mct_open_service_order(gen_random_uuid(),null,null,new_customer,new_machine,intake,digest_a,sealed,false);
+      perform public.mct_open_order_with_pin(gen_random_uuid(),null,null,new_customer,new_machine,intake,digest_a,sealed,pin_a,false);
       raise exception 'duplicidade sem confirmação permitida';
     exception when raise_exception then
       if sqlerrm <> 'possible_customer_duplicate' then raise; end if;
     end;
     begin
-      perform public.mct_open_service_order(gen_random_uuid(),null,machine_a,
-        new_customer || '{"name":"Cadastro que deve ser revertido"}',null,intake,digest_a,sealed,true);
+      perform public.mct_open_order_with_pin(gen_random_uuid(),null,machine_a,
+        new_customer || '{"name":"Cadastro que deve ser revertido"}',null,intake,digest_a,sealed,pin_a,true);
       raise exception 'equipamento de outro cliente aceito';
     exception when foreign_key_violation then null;
     end;
@@ -106,7 +114,10 @@ begin
     decision_code := public.mct_rotate_decision(id_a,false);
     assert public.mct_tracking_admin(id_a)->>'sealed'=sealed, 'código mudou depois do status ou orçamento';
     reset role;
-    update private.tracking_credentials set sealed_code=null, expires_at=now()+interval '1 day' where order_id=id_c;
+    update private.tracking_credentials set pin_digest=null,pin_version=null,sealed_code=null,expires_at=now()+interval '1 day' where order_id=id_c;
+    insert into private.tracking_sessions(secret_digest,credential_id,expires_at,verified_at,remembered)
+    select extensions.digest(old_session,'sha256'),t.id,now()+interval '1 day',now(),true
+    from private.tracking_credentials t where t.order_id=id_c;
     set local role authenticated;
     assert not public.mct_preserve_tracking(id_c,digest_a,sealed), 'compatibilidade aceitou outro hash';
     assert public.mct_preserve_tracking(id_c,digest_c,sealed), 'compatibilidade não preservou o código original';
@@ -116,11 +127,13 @@ begin
     perform set_config('request.jwt.claim.sub', '', true);
     set local role anon;
     assert public.mct_portal_snapshot(code_a,gateway) is null, 'o código liberou dados antes da verificação';
-    assert public.mct_verify_tracking(code_a,'',false,origin_a,gateway)->>'session' is null, 'campo vazio aceito';
-    assert public.mct_verify_tracking(code_a,'1ab!66',false,origin_a,gateway)->>'session' is null, 'caracteres não numéricos aceitos';
-    assert public.mct_verify_tracking(repeat('a',36),'038155',false,origin_a,gateway)->>'session' is null, 'código inválido aceito';
-    short_session := public.mct_verify_tracking(code_a,'012345',false,origin_a,gateway)->>'session';
-    long_session := public.mct_verify_tracking(code_b,'038155',true,origin_b,gateway)->>'session';
+    assert public.mct_portal_snapshot(old_session,gateway) is null, 'sessão do método antigo ainda funciona';
+    assert public.mct_verify_tracking_pin(digest_c,pin_c,false,origin_a,gateway)->>'session' is null, 'ordem sem PIN ficou acessível';
+    assert public.mct_verify_tracking_pin(digest_a,'',false,origin_a,gateway)->>'session' is null, 'campo vazio aceito';
+    assert public.mct_verify_tracking_pin(digest_a,'1ab!66',false,origin_a,gateway)->>'session' is null, 'caracteres não numéricos aceitos';
+    assert public.mct_verify_tracking_pin(repeat('a',64),pin_b,false,origin_a,gateway)->>'session' is null, 'código inválido aceito';
+    short_session := public.mct_verify_tracking_pin(digest_a,pin_a,false,origin_a,gateway)->>'session';
+    long_session := public.mct_verify_tracking_pin(digest_b,pin_b,true,origin_b,gateway)->>'session';
     assert short_session is not null and long_session is not null, 'dados corretos com zero à esquerda foram recusados';
     assert public.mct_resume_tracking(code_b,long_session,gateway) is true, 'dispositivo lembrado não retomou';
     assert public.mct_resume_tracking(code_a,long_session,gateway) is false, 'sessão lembrada aceitou outra ordem';
@@ -134,12 +147,12 @@ begin
     assert not public.mct_decide_portal(short_session,code_a,1,terms_version,'aprovado',origin_a,gateway), 'rastreamento aprovou orçamento';
     assert public.mct_decide_portal(short_session,decision_code,1,terms_version,'aprovado',origin_a,gateway), 'decisão independente falhou';
     for i in 1..5 loop
-      response := public.mct_verify_tracking(code_a,'999998',false,origin_a,gateway);
+      response := public.mct_verify_tracking_pin(digest_a,pin_b,false,origin_a,gateway);
       assert response->>'session' is null;
       assert (response->>'retryAfter')::int = case when i=5 then 900 else 0 end, 'contagem de cinco tentativas divergente';
     end loop;
-    assert public.mct_verify_tracking(code_a,'012345',false,origin_a,gateway)->>'session' is null, 'bloqueio foi ignorado';
-    assert public.mct_verify_tracking(code_a,'012345',false,origin_b,gateway)->>'session' is not null, 'bloqueio atingiu outra origem';
+    assert public.mct_verify_tracking_pin(digest_a,pin_a,false,origin_a,gateway)->>'session' is null, 'bloqueio foi ignorado';
+    assert public.mct_verify_tracking_pin(digest_a,pin_a,false,origin_b,gateway)->>'session' is not null, 'bloqueio atingiu outra origem';
     reset role;
     select a.blocked_until into strict blocked_before from private.tracking_attempts a
       where a.bucket=encode(extensions.hmac(origin_a || digest_a, gateway, 'sha256'), 'hex');
@@ -148,25 +161,39 @@ begin
       where bucket=encode(extensions.hmac(origin_a || digest_a, gateway, 'sha256'), 'hex');
     update public.customers set cpf=null where id=owner_a;
     assert exists(select from private.tracking_sessions where secret_digest=extensions.digest(long_session,'sha256')
-      and expires_at=verified_at+interval '30 days'), 'validade estendida divergente';
+      and expires_at=verified_at+interval '24 hours'), 'validade estendida divergente';
     assert exists(select from private.tracking_sessions where secret_digest=extensions.digest(short_session,'sha256')
       and expires_at=verified_at+interval '30 minutes'), 'validade curta divergente';
     update private.tracking_sessions set expires_at=now()-interval '1 second'
       where secret_digest=extensions.digest(short_session,'sha256');
     set local role anon;
-    assert public.mct_verify_tracking(code_b,'012345',false,origin_a,gateway)->>'session' is null, 'CPF ausente aceito';
+    assert public.mct_verify_tracking_pin(digest_b,pin_a,false,origin_a,gateway)->>'session' is null, 'PIN de outra ordem aceito';
     for i in 1..5 loop
-      response := public.mct_verify_tracking(code_a,'999998',false,origin_a,gateway);
+      response := public.mct_verify_tracking_pin(digest_a,pin_b,false,origin_a,gateway);
       assert response->>'session' is null;
       assert (response->>'retryAfter')::int = case when i=5 then 1800 else 0 end, 'bloqueio progressivo divergente';
     end loop;
     assert public.mct_portal_snapshot(short_session,gateway) is null, 'sessão expirada continuou ativa';
     perform public.mct_close_tracking(long_session,gateway);
     assert public.mct_portal_snapshot(long_session,gateway) is null, 'encerramento não invalidou sessão';
-    long_session := public.mct_verify_tracking(code_b,'038155',true,origin_b,gateway)->>'session';
+    long_session := public.mct_verify_tracking_pin(digest_b,pin_b,true,origin_b,gateway)->>'session';
     assert long_session is not null, 'nova sessão lembrada indisponível';
     reset role;
     perform set_config('request.jwt.claim.sub', actor::text, true);
+    set local role authenticated;
+    old_version := (public.mct_tracking_admin(id_b)->>'pinVersion')::uuid;
+    assert public.mct_reset_tracking_pin(id_c,digest_c,pin_c,null), 'PIN inicial da ordem legada falhou';
+    assert public.mct_reset_tracking_pin(id_b,digest_b,new_pin,old_version), 'redefinição do PIN falhou';
+    assert not public.mct_reset_tracking_pin(id_b,digest_b,pin_b,old_version), 'redefinição concorrente obsoleta foi aceita';
+    assert public.mct_tracking_admin(id_b)->>'codeDigest'=digest_b, 'redefinição mudou o código permanente';
+    reset role;
+    set local role anon;
+    assert public.mct_portal_snapshot(long_session,gateway) is null, 'redefinir PIN manteve a sessão anterior';
+    assert public.mct_verify_tracking_pin(digest_b,pin_b,false,origin_b,gateway)->>'session' is null, 'PIN anterior continuou válido';
+    assert public.mct_verify_tracking_pin(digest_c,pin_c,false,origin_b,gateway)->>'session' is not null, 'PIN inicial não liberou link legado';
+    long_session := public.mct_verify_tracking_pin(digest_b,new_pin,false,origin_b,gateway)->>'session';
+    assert long_session is not null, 'novo PIN não liberou o mesmo link';
+    reset role;
     set local role authenticated;
     assert public.mct_block_tracking(id_b,'Incidente fictício'), 'bloqueio excepcional falhou';
     reset role;

@@ -5,7 +5,7 @@ import { commercialDate } from "../src/lib/commercial.ts";
 import { brlCents } from "../src/lib/forms.ts";
 import { conversion } from "../src/lib/analytics.ts";
 import { whatsappUrl, contact, orderShareMessage, orderWhatsApp } from "../src/lib/contact.ts";
-import { normalizeCpf, normalizePhone, trackingCode, verificationDigits } from "../src/lib/customer.ts";
+import { normalizeCpf, normalizePhone, trackingCode, trackingPin } from "../src/lib/customer.ts";
 import { trackingSteps } from "../src/lib/tracking-flow.ts";
 import { joinEquipmentSpecs, splitEquipmentSpecs } from "../src/lib/equipment-specs.ts";
 
@@ -100,13 +100,13 @@ test("normalização de cadastro e verificação preserva zeros à esquerda", ()
   assert.equal(normalizeCpf("012.345.678-90"), "01234567890");
   assert.equal(normalizeCpf("012.345.678-91"), null);
   assert.equal(normalizeCpf("000.000.000-00"), null);
-  assert.equal(verificationDigits("038155"), "038155");
-  for (const value of ["", "03815", "0381550", " 038155", "03A155", "038-155"]) assert.equal(verificationDigits(value), null);
+  assert.equal(trackingPin("00381550"), "00381550");
+  for (const value of ["", "038155", "0038155", "003815500", " 00381550", "03A15500", "038-1550"]) assert.equal(trackingPin(value), null);
   assert.equal(trackingCode(" ABABAB-" + "ab".repeat(15) + " "), "ab".repeat(18));
   assert.equal(trackingCode("038155"), null);
 });
 
-test("mensagem de acompanhamento usa link e orienta quais dígitos informar", () => {
+test("mensagem de acompanhamento usa link sem incorporar o PIN", () => {
   const link = "https://exemplo.invalid/rastreamento/acesso#" + "ab".repeat(18);
   const message = orderShareMessage({ name: "Cliente Fictício", number: "OS-TESTE", equipment: "Notebook",
     received: "17/12/2026", phone: "5511999038155" }, link);
@@ -114,6 +114,6 @@ test("mensagem de acompanhamento usa link e orienta quais dígitos informar", ()
   assert.equal(url.pathname, "/5511999038155");
   assert.equal(url.searchParams.get("text"), message);
   assert(message.includes(link));
-  assert.match(message, /seis primeiros dígitos do CPF ou os seis últimos dígitos do WhatsApp/);
+  assert.match(message, /PIN de oito dígitos fornecido separadamente/);
   assert(!message.includes("5511999038155"));
 });

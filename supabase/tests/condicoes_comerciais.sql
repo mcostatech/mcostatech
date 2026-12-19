@@ -7,6 +7,10 @@ declare
   bucket text := encode(extensions.gen_random_bytes(32),'hex');
   code_a text := encode(extensions.gen_random_bytes(18),'hex');
   code_b text := encode(extensions.gen_random_bytes(18),'hex');
+  digest_a text := encode(extensions.digest(code_a,'sha256'),'hex');
+  digest_b text := encode(extensions.digest(code_b,'sha256'),'hex');
+  pin_a text := encode(extensions.gen_random_bytes(32),'hex');
+  pin_b text := encode(extensions.gen_random_bytes(32),'hex');
   sealed text := 'v1.'||repeat('a',16)||'.'||repeat('a',22)||'.'||repeat('a',48);
   client_data jsonb := '{"name":"Cliente sintético comercial","phone":"(11) 99903-8155","cpf":"01234567890"}';
   device jsonb := '{"kind":"Notebook","model":"Teste sintético"}';
@@ -53,10 +57,10 @@ begin
     perform public.mct_save_commercial('identificacao','{"name":"Operador sintético","cpf":"01234567890","address":"Endereço fictício sem localização real"}');
     terms := public.mct_publish_commercial_terms('Termos fictícios','Texto sintético autorizado da fixture.',true,true);
     perform public.mct_save_commercial('ativar',jsonb_build_object('daily',250,'effective',today,'conditions','Política fictícia previamente informada','confirmed',true));
-    order_a := public.mct_open_service_order(gen_random_uuid(),null,null,client_data,device,intake,
-      encode(extensions.digest(code_a,'sha256'),'hex'),sealed,true);
-    order_b := public.mct_open_service_order(gen_random_uuid(),null,null,client_data,device,intake,
-      encode(extensions.digest(code_b,'sha256'),'hex'),sealed,true);
+    order_a := (public.mct_open_order_with_pin(gen_random_uuid(),null,null,client_data,device,intake,
+      digest_a,sealed,pin_a,true)->>'id')::uuid;
+    order_b := (public.mct_open_order_with_pin(gen_random_uuid(),null,null,client_data,device,intake,
+      digest_b,sealed,pin_b,true)->>'id')::uuid;
     perform public.mct_update_order_operations(order_a,'politica',jsonb_build_object('date',today,'reference','Acordo fictício','confirmed',true));
     perform public.mct_update_order_operations(order_a,'backup',jsonb_build_object('date',today,'status','parcial','notes','Arquivo fictício parcialmente acessível'));
     perform public.mct_update_order_operations(order_b,'backup','{"status":"impossivel","notes":"Impossibilidade técnica fictícia"}');
@@ -86,8 +90,8 @@ begin
     perform set_config('request.jwt.claim.sub','',true);
     set local role anon;
     assert not has_table_privilege('anon','public.service_orders','SELECT');
-    session_a := public.mct_verify_tracking(code_a,'038155',false,bucket,gateway)->>'session';
-    session_b := public.mct_verify_tracking(code_b,'038155',false,bucket,gateway)->>'session';
+    session_a := public.mct_verify_tracking_pin(digest_a,pin_a,false,bucket,gateway)->>'session';
+    session_b := public.mct_verify_tracking_pin(digest_b,pin_b,false,bucket,gateway)->>'session';
     assert session_a is not null and session_b is not null;
     assert public.mct_submit_portal_request(code_a,gateway,bucket,submission,'cancelamento',null) is null;
     assert public.mct_decide_portal(session_a,decision,2,terms,'aprovado',bucket,gateway), 'Credencial independente recusada';

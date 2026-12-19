@@ -14,7 +14,7 @@ const project = "https://tjbzqqouyacoumukqdzl.supabase.co";
 const env = parseEnv(await readFile(".env.local", "utf8"));
 assert.equal(env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, ""), project, "Use somente o Supabase mcostatech-dev.");
 assert.ok(env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.startsWith("sb_publishable_"), "Chave publicável ausente.");
-for (const key of ["MCOSTA_GATEWAY_SECRET", "MCOSTA_TRACKING_ENCRYPTION_KEY"]) {
+for (const key of ["MCOSTA_GATEWAY_SECRET", "MCOSTA_TRACKING_ENCRYPTION_KEY", "MCOSTA_TRACKING_PIN_SECRET"]) {
   assert.ok(/^[a-f0-9]{64}$/.test(env[key] ?? ""), "Credencial técnica local ausente.");
 }
 
@@ -93,9 +93,12 @@ async function openOrder(page, mode) {
   await click(page, "Continuar");
   if (mode === "new") await capture(page.getByRole("region", { name: "Revisão", exact: true }), "02-revisao-os.png");
   await click(page, "Confirmar e criar OS");
+  const pin = await page.getByLabel("PIN de acesso desta ordem").inputValue();
+  assert.ok(/^[0-9]{8}$/.test(pin), "PIN indisponível após abrir a ordem.");
+  await page.getByRole("link", { name: "Abrir ordem de serviço" }).click();
   await page.waitForURL("**/admin/ordens/*?criada=1");
   const url = page.url().split("?")[0];
-  return { url, number: await page.getByRole("heading", { level: 1 }).innerText() };
+  return { url, pin, number: await page.getByRole("heading", { level: 1 }).innerText() };
 }
 
 async function getTracking(page) {
@@ -104,7 +107,7 @@ async function getTracking(page) {
   const link = new URL(await page.getByRole("link", { name: "Compartilhar acompanhamento" }).getAttribute("href"));
   assert.ok(/^\/55\d{10,11}$/.test(link.pathname), "Telefone internacional inválido.");
   const message = link.searchParams.get("text");
-  assert.match(message, /seis primeiros dígitos do CPF ou os seis últimos dígitos do WhatsApp/);
+  assert.match(message, /PIN de oito dígitos fornecido separadamente/);
   const tracking = message.match(/https?:\/\/[^\s]+\/rastreamento\/acesso#[0-9a-f]{36}/)?.[0];
   assert.ok(/^[0-9a-f]{36}$/.test(code) && tracking?.endsWith("#" + code), "Link e código permanente divergiram.");
   return { code, tracking, message };
@@ -181,6 +184,7 @@ try {
   const second = await getTracking(admin);
   await admin.goto(primary.url);
   const first = await getTracking(admin);
+  const differentPin = (pin) => pin[0] === "9" ? "8" + pin.slice(1) : "9" + pin.slice(1);
   assert.notEqual(first.code, second.code);
   assert.ok(first.message.includes(primary.number) && first.message.includes("V2 fictício " + seed));
   await fill(admin, { public_problem: "Problema autorizado fictício", public_diagnosis: "Diagnóstico autorizado fictício" });
@@ -195,40 +199,41 @@ try {
   const clientContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
   const client = await clientContext.newPage();
   await client.goto(first.tracking);
-  await client.getByLabel("Dígitos de verificação").waitFor();
+  await client.getByLabel("PIN de acesso").waitFor();
   assert.equal(await client.getByText(primary.number, { exact: true }).count(), 0);
   assert.equal(await client.getByText("Diagnóstico autorizado fictício", { exact: true }).count(), 0);
   await capture(client.locator(".access-page"), "03-verificacao.png");
-  await field(client, "digits").fill("999999");
+  await field(client, "pin").fill(differentPin(primary.pin));
   await click(client, "Acessar minha OS");
   await client.getByRole("alert").filter({ hasText: /Não foi possível confirmar/ }).waitFor();
-  await field(client, "digits").fill(digits);
+  await field(client, "pin").fill(primary.pin);
   await field(client, "remember").check();
   await click(client, "Acessar minha OS");
   await client.waitForURL("**/rastreamento/ordem");
   const cookie = (await clientContext.cookies()).find(({ name }) => name === "mct-tracking");
   assert.ok(cookie?.httpOnly && cookie.secure && cookie.sameSite === "Strict" && cookie.path === "/rastreamento");
-  assert.ok(cookie.expires > Date.now() / 1000 + 29 * 86400);
+  const remaining = cookie.expires - Date.now() / 1000;
+  assert.ok(remaining > 86_300 && remaining <= 86_400);
   const visible = await client.locator(".order-portal").innerText();
   assert.ok(visible.includes("GPU fictícia") && visible.includes("Diagnóstico autorizado fictício"));
-  assert.ok(!visible.includes("SERIAL-DE-TESTE-") && !visible.includes("NOTA-INTERNA-") && !visible.includes(digits));
+  assert.ok(!visible.includes("SERIAL-DE-TESTE-") && !visible.includes("NOTA-INTERNA-") && !visible.includes(primary.pin));
   await client.goto(first.tracking);
   await client.waitForURL("**/rastreamento/ordem");
   await client.goto(second.tracking);
-  await field(client, "digits").waitFor();
+  await field(client, "pin").waitFor();
   assert.equal(await client.getByText(secondary.number, { exact: true }).count(), 0);
   assert.equal(await client.getByText(primary.number, { exact: true }).count(), 0);
   await client.goto(origin + "/rastreamento/ordem");
   await client.getByRole("heading", { name: primary.number, exact: true }).waitFor();
   for (let index = 0; index < 5; index++) {
     await client.goto(second.tracking);
-    await field(client, "digits").fill("999999");
+    await field(client, "pin").fill(index === 0 && primary.pin !== secondary.pin ? primary.pin : differentPin(secondary.pin));
     await click(client, "Acessar minha OS");
     await client.getByRole("alert").filter({ hasText: index === 4 ? /Limite temporário/ : /Não foi possível confirmar/ }).waitFor();
   }
   await client.goto(origin + "/rastreamento/ordem");
   await client.getByRole("heading", { name: primary.number, exact: true }).waitFor();
-  checked("Seis dígitos, rejeição na quinta falha, dados autorizados, isolamento e dispositivo lembrado");
+  checked("PIN por ordem, rejeição na quinta falha, dados autorizados, isolamento e dispositivo lembrado");
 
   phase = "orçamento e decisão independente";
   admin.on("dialog", (dialog) => dialog.accept());
