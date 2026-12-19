@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createCipheriv, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
@@ -22,7 +22,7 @@ const fixtureUser = { id: adminId, aud: "authenticated", role: "authenticated", 
 const customerFixture = { id: customerId, name: "Cliente Fictício", phone: "5511999038155", archived_at: null };
 const machineFixture = { id: machineId, kind: "Notebook", brand: "Marca fictícia", model: "Modelo A",
   customer_id: customerId, technical_specs: "Memória de teste" };
-const measures = [320, 360, 375, 379, 380, 381, 390, 414, 430, 639, 640, 641, 767, 768, 769, 899, 900, 901, 959, 960, 961, 1024, 1280, 1440, 1920, 2560];
+const measures = [320, 360, 375, 379, 380, 381, 390, 412, 414, 430, 540, 639, 640, 641, 767, 768, 769, 820, 899, 900, 901, 959, 960, 961, 1024, 1079, 1080, 1280, 1366, 1440, 1920, 2560];
 
 const browserPath = process.env.MCT_BROWSER_PATH || (process.platform === "win32"
   ? "C:/Program Files/Google/Chrome/Application/chrome.exe"
@@ -86,6 +86,7 @@ function startFixture() {
   let revoked = false;
   let remembered = false;
   let sessionOpen = false;
+  let isAdmin = true;
   const nonce = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", Buffer.from(encryptionKey, "hex"), nonce);
   cipher.setAAD(Buffer.from("mcosta:tracking:v1:" + orderId));
@@ -128,7 +129,9 @@ function startFixture() {
       count: 1, items: [{ id: orderId, order_number: sample.number, status: sample.status, received_at: sample.receivedAt }],
     };
     if (path.endsWith("/mct_public_notices")) result = [];
-    if (path.endsWith("/mct_is_admin")) result = true;
+    if (path.endsWith("/mct_is_admin")) result = isAdmin;
+    if (path.endsWith("/mct_limit_auth")) result = true;
+    if (path === "/auth/v1/recover") result = {};
     if (path.endsWith("/mct_find_order_customers")) {
       result = [{ id: customerId, name: customerFixture.name, phoneHint: "•••• 8155" }];
     }
@@ -156,9 +159,12 @@ function startFixture() {
     };
     const tableName = path.startsWith("/rest/v1/") ? path.slice("/rest/v1/".length) : "";
     const statusFilter = endpoint.searchParams.get("status");
-    const table = tableName === "service_orders" && statusFilter?.startsWith("eq.")
+    let table = tableName === "service_orders" && statusFilter?.startsWith("eq.")
       ? tables.service_orders.filter(({ status }) => status === statusFilter.slice(3))
       : tables[tableName];
+    if (table && endpoint.searchParams.get("select")?.includes("customer:customers!")) {
+      table = table.map((row) => ({ ...row, customer: { id: customerId, name: customerFixture.name } }));
+    }
     const headers = { "Content-Type": "application/json" };
     if (table) {
       result = request.headers.accept?.includes("vnd.pgrst.object") ? (table[0] ?? null) : table;
@@ -166,7 +172,7 @@ function startFixture() {
     }
     response.writeHead(200, headers).end(JSON.stringify(result));
   });
-  return { service, revoke: () => { revoked = true; }, waitForParts: () => {
+  return { service, setAdmin: (value) => { isAdmin = value; }, revoke: () => { revoked = true; }, waitForParts: () => {
     published.status = "aguardando_pecas";
     published.timeline.push(
       { status: "em_manutencao", date: "2026-12-14T16:00:00Z", message: null },
@@ -190,9 +196,16 @@ async function capture(page, name) {
   }
 }
 
+async function captureSection(page, selector, name) {
+  const directory = process.env.MCT_BROWSER_ARTIFACTS;
+  if (!directory) return;
+  await mkdir(directory, { recursive: true });
+  await page.locator(selector).screenshot({ path: resolve(directory, name + ".png"), animations: "disabled" });
+}
+
 async function accessibilityViolations(page, target) {
   if (!process.env.MCT_AXE_SCRIPT) return [];
-  await page.addScriptTag({ path: process.env.MCT_AXE_SCRIPT });
+  if (!await page.evaluate(() => Boolean(window.axe))) await page.evaluate(await readFile(process.env.MCT_AXE_SCRIPT, "utf8"));
   return page.evaluate(async (selector) => (await window.axe.run(selector ?? document, {
     runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"],
   })).violations.map(({ id, nodes }) => ({ id, nodes: nodes.map((node) => node.target) })), target);
@@ -264,7 +277,15 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
         const response = await fetch(app.origin + path);
         assert.match(response.headers.get("x-robots-tag"), /noindex/);
         assert.match(response.headers.get("cache-control"), /no-store/);
+        assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+        const csp = response.headers.get("content-security-policy");
+        const nonce = csp?.match(/'nonce-([^']+)'/)?.[1];
+        assert(nonce);
+        assert(!csp.includes("googletagmanager"));
+        assert((await response.text()).includes(`nonce="${nonce}"`));
       }
+      const policies = await Promise.all([1, 2].map(async () => (await fetch(app.origin + "/admin/login")).headers.get("content-security-policy")));
+      assert.notEqual(policies[0], policies[1]);
     });
 
     await t.test("aplicação sem configuração externa", async () => {
@@ -283,7 +304,8 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
     await t.test("menu, Escape, tema, FAQ, ausência de formulário e responsividade", async () => {
       await page.goto(app.origin);
       assert.equal(await page.locator("main form").count(), 0);
-      assert.equal(await page.getByRole("link", { name: "Ver avaliações no Google" }).getAttribute("href"), "https://share.google/dbe4NRW8xmJuUsm4e");
+      assert.equal(await page.locator("#avaliacoes, a[href='#avaliacoes']").count(), 0);
+      assert.equal(await page.getByRole("link", { name: /Ver perfil no Google/ }).getAttribute("href"), "https://share.google/dbe4NRW8xmJuUsm4e");
       await page.getByRole("button", { name: "Abrir menu" }).click();
       await page.locator(".mobile-nav a").first().focus();
       await page.keyboard.press("Escape");
@@ -302,6 +324,8 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
       for (const width of measures) {
         await page.setViewportSize({ width, height: 844 });
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, `Landing a ${width}px`);
+        const columns = await page.locator(".service-grid").evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length);
+        assert.equal(columns, width < 640 ? 1 : width < 1080 ? 2 : 4, `Serviços a ${width}px`);
       }
       console.log("Larguras verificadas da landing", measures.length);
     });
@@ -313,6 +337,8 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
         await offline.goto(app.origin);
         assert(await offline.locator(".mobile-nav").isVisible());
         assert(await offline.locator("main h1").isVisible());
+        assert.equal(await offline.locator(".process-step").count(), 6);
+        assert.equal(await offline.locator(".process").getAttribute("data-progress"), null);
         await offline.locator("#faq-1-trigger").click();
         await offline.locator("#faq-1").waitFor({ state: "visible" });
       } finally { await noJs.close(); }
@@ -323,7 +349,87 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
         await mobile.locator(".nav-toggle").tap();
         await mobile.locator(".mobile-nav a[href='#servicos']").tap();
         assert.equal(new URL(mobile.url()).hash, "#servicos");
+        await mobile.locator(".nav-toggle[aria-expanded=false]").waitFor();
       } finally { await touch.close(); }
+    });
+
+    await t.test("âncoras, etapas sequenciais, zoom e capturas da landing", async () => {
+      await page.setViewportSize({ width: 1440, height: 950 });
+      await page.emulateMedia({ reducedMotion: "no-preference", colorScheme: "light" });
+      await page.goto(app.origin);
+      await page.locator(".process[data-progress=waiting]").waitFor({ state: "attached" });
+      await page.getByRole("navigation", { name: "Navegação principal" }).getByRole("link", { name: "Como funciona" }).press("Enter");
+      await page.locator(".process[data-progress=playing]").waitFor({ state: "attached" });
+      await page.waitForFunction(() => {
+        const section = document.getElementById("como-funciona");
+        return Math.abs(section.getBoundingClientRect().top - document.querySelector(".site-header").clientHeight) < 4;
+      });
+      const delays = await page.locator(".process-step:not(:last-child)").evaluateAll((steps) => steps.map((step) => getComputedStyle(step, "::after").animationDelay));
+      assert.deepEqual(delays, ["0s", "0.23s", "0.46s", "0.69s", "0.92s"]);
+      await page.getByRole("navigation", { name: "Navegação principal" }).getByRole("link", { name: "Início" }).press("Enter");
+      await page.waitForFunction(() => scrollY === 0);
+      assert.equal(new URL(page.url()).hash, "#inicio");
+      assert.equal(await page.locator(".process").getAttribute("data-progress"), "playing");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      assert.equal(await page.locator(".process-step").first().evaluate((step) => getComputedStyle(step, "::after").animationName), "none");
+
+      for (const colorScheme of ["light", "dark"]) {
+        await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, colorScheme);
+        await page.setViewportSize({ width: 1440, height: 950 });
+        const center = await page.locator(".theme-toggle").evaluate((button) => {
+          const bounds = button.getBoundingClientRect();
+          const icon = Array.from(button.querySelectorAll("svg")).find((svg) => getComputedStyle(svg).display !== "none").getBoundingClientRect();
+          return Math.abs(icon.x + icon.width / 2 - bounds.x - bounds.width / 2) + Math.abs(icon.y + icon.height / 2 - bounds.y - bounds.height / 2);
+        });
+        assert(center < 2);
+        await capture(page, `landing-${colorScheme}`);
+        await captureSection(page, "#como-funciona", `processo-${colorScheme}`);
+        for (const [layout, width] of [["desktop", 1440], ["tablet", 820], ["mobile", 390]]) {
+          await page.setViewportSize({ width, height: 844 });
+          await captureSection(page, "#servicos", `servicos-${layout}-${colorScheme}`);
+        }
+        if (process.env.MCT_TEST_GA === "1") {
+          await page.getByRole("heading", { name: "Sua privacidade" }).waitFor();
+          await captureSection(page, ".privacy-banner", `cookies-mobile-${colorScheme}`);
+          await page.setViewportSize({ width: 1440, height: 950 });
+          await captureSection(page, ".privacy-banner", `cookies-desktop-${colorScheme}`);
+        }
+      }
+      await page.setViewportSize({ width: 320, height: 844 });
+      await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+      assert.equal(await page.locator("#servicos").evaluate((section) => section.scrollWidth - section.clientWidth), 0);
+      await page.evaluate(() => { document.documentElement.style.removeProperty("font-size"); });
+    });
+
+    await t.test("acesso administrativo, recuperação e suporte do rastreamento", async () => {
+      for (const theme of ["light", "dark"]) {
+        await page.goto(app.origin + "/admin/login");
+        await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+        await page.getByLabel("E-mail", { exact: true }).fill("teste@example.invalid");
+        const password = page.getByLabel("Senha", { exact: true });
+        assert.equal(await password.getAttribute("autocomplete"), "current-password");
+        await password.fill("Senha-fixture-exclusiva");
+        await page.getByRole("button", { name: "Mostrar senha" }).click();
+        assert.equal(await password.getAttribute("type"), "text");
+        await page.getByRole("button", { name: "Ocultar senha" }).click();
+        await password.fill("");
+        await page.getByLabel("E-mail", { exact: true }).fill("");
+        assert.deepEqual(await accessibilityViolations(page), [], `Login ${theme}`);
+        await capture(page, `login-${theme}`);
+        await page.goto(app.origin + "/rastreamento");
+        await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+        const support = page.getByRole("link", { name: /Fale pelo WhatsApp/ });
+        assert.equal(new URL(await support.getAttribute("href")).searchParams.get("text"),
+          "Olá! Estou tentando acompanhar minha ordem de serviço pelo site da MCosta Tech e preciso de ajuda.");
+        await capture(page, `rastreamento-${theme}`);
+      }
+      await page.goto(app.origin + "/admin/login");
+      await page.getByRole("link", { name: "Esqueci minha senha" }).click();
+      await page.getByLabel("E-mail cadastrado").fill("teste@example.invalid");
+      await page.getByRole("button", { name: "Solicitar instruções" }).click();
+      await page.getByText(/Se o endereço puder recuperar o acesso/).waitFor();
+      await page.goto(app.origin + "/admin/redefinir-senha");
+      await page.waitForURL("**/admin/login");
     });
 
     await t.test("consentimento e parâmetros do GA4 com tag interceptada", async (subtest) => {
@@ -332,9 +438,9 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
         return;
       }
       await page.goto(app.origin + "/?origem=valor-ficticio#inicio");
-      const accept = page.getByRole("button", { name: "Aceitar medição" });
-      const refuse = page.getByRole("button", { name: "Recusar medição" });
-      const preferences = page.getByRole("button", { name: "Preferências de medição" });
+      const accept = page.getByRole("button", { name: "Aceitar opcionais" });
+      const refuse = page.getByRole("button", { name: "Recusar opcionais" });
+      const preferences = page.getByRole("button", { name: "Preferências de cookies" });
       const tag = page.locator("script[src*='googletagmanager']");
       const events = () => page.evaluate(() => (window.dataLayer ?? [])
         .map((args) => Array.from(args)).filter((args) => args[0] === "event"));
@@ -343,6 +449,7 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
         link.click();
       });
       await accept.waitFor();
+      assert.equal(await accept.getAttribute("class"), await refuse.getAttribute("class"));
       assert.equal(await tag.count(), 0);
       assert.deepEqual(await events(), []);
       assert.equal(analyticsRequests.length, 0);
@@ -559,6 +666,9 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
       const admin = await desk.newPage();
       await admin.goto(app.origin + "/admin");
       await admin.getByRole("heading", { name: "Visão geral" }).waitFor();
+      assert(await admin.getByRole("columnheader", { name: "Cliente" }).isVisible());
+      assert(await admin.getByRole("link", { name: "Cliente Fictício" }).isVisible());
+      assert.equal(await admin.getByRole("link", { name: "Ver todas as ordens" }).getAttribute("href"), "/admin/ordens");
       await capture(admin, "01-dashboard-claro-menu-expandido");
       assert.deepEqual(await accessibilityViolations(admin), []);
       for (const width of measures) {
@@ -645,6 +755,23 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
       await admin.goto(app.origin + "/admin/ordens?pendencia=proxima");
       assert.equal(await admin.getByLabel("Pendência").inputValue(), "proxima");
       assert(await admin.getByRole("link", { name: sample.number }).isVisible());
+      assert.equal(await admin.getByRole("link", { name: "Cliente Fictício" }).getAttribute("href"), `/admin/clientes/${customerId}`);
+      for (const theme of ["light", "dark"]) {
+        for (const [path, name] of [["/admin", "visao-geral"], ["/admin/ordens?pendencia=proxima", "ordens"], ["/admin/equipamentos", "equipamentos"]]) {
+          await admin.goto(app.origin + path);
+          await admin.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+          await admin.getByRole("link", { name: "Cliente Fictício" }).waitFor({ state: "visible" });
+          await capture(admin, `${name}-${theme}`);
+          await admin.setViewportSize({ width: 320, height: 900 });
+          assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
+          await admin.setViewportSize({ width: 1280, height: 900 });
+        }
+      }
+      mock.setAdmin(false);
+      await admin.goto(app.origin + "/admin/ordens");
+      await admin.waitForURL("**/admin/login");
+      assert.equal(await admin.getByText("Cliente Fictício").count(), 0);
+      mock.setAdmin(true);
       await admin.goto(app.origin + "/admin/configuracoes");
       await admin.getByRole("heading", { name: "Guarda e armazenamento" }).waitFor();
       assert.equal(await admin.locator("html").getAttribute("data-theme"), "light");

@@ -2,6 +2,7 @@
 do $refinamento$
 declare
   actor uuid;
+  fixture_user uuid := gen_random_uuid();
   request_id uuid := gen_random_uuid();
   id_a uuid;
   id_b uuid;
@@ -47,6 +48,18 @@ begin
     assert not has_table_privilege('authenticated','private.tracking_attempts','SELECT'), 'contador visível';
     assert not has_function_privilege('authenticated', 'public.mct_rotate_tracking(uuid,timestamptz,boolean)', 'execute'), 'rotação antiga permitida';
 
+    insert into auth.users(id) values (fixture_user);
+    perform set_config('request.jwt.claim.sub', fixture_user::text, true);
+    set local role authenticated;
+    assert not public.mct_is_admin(), 'usuário sem perfil recebeu autorização administrativa';
+    assert not exists(select from public.service_orders), 'usuário sem perfil encontrou ordens';
+    reset role;
+    insert into public.administrators(id,name,active) values (fixture_user,'Perfil inativo fictício',false);
+    set local role authenticated;
+    assert not public.mct_is_admin(), 'perfil inativo recebeu autorização administrativa';
+    assert not exists(select from public.service_orders), 'perfil inativo encontrou ordens';
+    reset role;
+
     perform set_config('request.jwt.claim.sub', actor::text, true);
     set local role authenticated;
     id_a := public.mct_open_service_order(request_id,null,null,new_customer,new_machine,intake,digest_a,sealed,true);
@@ -83,7 +96,8 @@ begin
       select id into strict terms_id from public.service_terms where version=terms_version;
       perform public.mct_issue_quote(id_a,null,null,'[{"kind":"servico","description":"Serviço fictício","quantity":1,"unit_cents":1000}]',0,terms_id);
     else
-      perform public.mct_save_commercial('identificacao','{"name":"Operador fictício","cpf":"01234567890","address":"Endereço exclusivamente fictício"}');
+      -- O documento fictício do prestador deve ser distinto do CPF usado na verificação do cliente.
+      perform public.mct_save_commercial('identificacao','{"name":"Operador fictício","cpf":"12345678909","address":"Endereço exclusivamente fictício"}');
       terms_version := public.mct_publish_commercial_terms('Termos fictícios','Texto fictício de teste.',true,false);
       commercial_quote := public.mct_issue_commercial_quote(id_a,null,
         '[{"kind":"servico","description":"Serviço fictício","quantity":1,"unit_cents":1000}]',0,'{}');
@@ -113,6 +127,9 @@ begin
     assert public.mct_resume_tracking(code_a,short_session,gateway) is false, 'sessão curta tratada como lembrada';
     snapshot := public.mct_portal_snapshot(short_session,gateway);
     assert snapshot is not null and snapshot::text !~ '01234567890|5511999038155|Dados internos fictícios', 'projeção expôs dados de verificação';
+    if commercial_quote is not null then
+      assert position('Operador fictício' in snapshot->'quote'->'terms'->>'body')>0, 'termos comerciais perderam a identificação do prestador';
+    end if;
     assert (public.mct_portal_snapshot(long_session,gateway)->>'number') <> (snapshot->>'number'), 'sessões retornaram a mesma ordem';
     assert not public.mct_decide_portal(short_session,code_a,1,terms_version,'aprovado',origin_a,gateway), 'rastreamento aprovou orçamento';
     assert public.mct_decide_portal(short_session,decision_code,1,terms_version,'aprovado',origin_a,gateway), 'decisão independente falhou';
@@ -159,6 +176,7 @@ begin
   exception when sqlstate 'MC001' then null;
   end;
   assert not exists(select from public.service_orders where id=id_a), 'fixture permaneceu no banco';
+  assert not exists(select from auth.users where id=fixture_user), 'usuário fictício permaneceu no banco';
   assert not private.valid_gateway(gateway), 'digest sintético permaneceu no banco';
 end
 $refinamento$;
