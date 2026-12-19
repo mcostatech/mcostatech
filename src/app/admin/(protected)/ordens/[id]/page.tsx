@@ -7,6 +7,7 @@ import { commercialDate, paymentLabels } from "../../../../../lib/commercial";
 import { isId } from "../../../../../lib/forms";
 import { availableStatuses, formatDate, formatMoney, quoteStatuses, statusLabels } from "../../../../../lib/orders";
 import { gatewaySecret } from "../../../../../lib/supabase/config";
+import { operationError } from "../../../../../lib/supabase/operation-error";
 import { requireAdmin } from "../../../../../lib/supabase/server";
 import { blockTracking, changeStatus, createQuote, decideQuote, preserveTracking, resetTrackingPin, rotateDecision, shareTracking, updateExposure, updateOrder } from "../../actions";
 import { recordQuoteReceipt } from "../../commercial-actions";
@@ -125,7 +126,8 @@ export default async function OrderPage({ params, searchParams }: {
 
         {quoteStatuses.includes(order.status) && <section className="admin-panel">
           <h2>{latest ? "Nova versão de orçamento" : "Orçamento"}</h2>
-          {terms.data?.[0] ? <ActionForm action={createQuote} label="Emitir versão"
+          {terms.error ? <p role="alert">{operationError(terms.error, "Não foi possível consultar os termos comerciais. Atualize a página para tentar novamente.")}</p> :
+          terms.data?.[0] ? <ActionForm action={createQuote} label="Emitir versão"
             confirm={latest ? "Emitir outra versão? A execução passa a depender de nova aprovação." : undefined}>
             <input type="hidden" name="id" value={id} />
             <label>Descrição opcional<textarea name="description" maxLength={2000} /></label>
@@ -146,7 +148,7 @@ export default async function OrderPage({ params, searchParams }: {
             <label>Conclusão prevista<input name="expected_finish" type="date" /></label>
             <label>Condições de prazo e disponibilidade de peças<textarea name="schedule" maxLength={1000} /></label>
             <label>Garantia adicional, quando oferecida<textarea name="warranty" maxLength={1000} /></label>
-          </ActionForm> : <p>Publique termos definitivos em Configurações operacionais para emitir um novo orçamento.</p>}
+          </ActionForm> : <p>Para emitir o orçamento, publique os termos definitivos em <Link className="text-link" href="/admin/configuracoes">Configurações operacionais</Link>.</p>}
         </section>}
 
         {awaitingDecision && awaitingReceipt && <section className="admin-panel">

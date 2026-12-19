@@ -8,6 +8,15 @@ import { whatsappUrl, contact, orderShareMessage, orderWhatsApp } from "../src/l
 import { normalizeCpf, normalizePhone, trackingCode, trackingPin } from "../src/lib/customer.ts";
 import { trackingSteps } from "../src/lib/tracking-flow.ts";
 import { joinEquipmentSpecs, splitEquipmentSpecs } from "../src/lib/equipment-specs.ts";
+import { incompatibleDatabase, operationError, unpublishedTerms } from "../src/lib/supabase/operation-error.ts";
+
+test("falhas operacionais traduzem causas conhecidas e omitem detalhes do banco", () => {
+  const fallback = "Não foi possível concluir a operação.";
+  assert.equal(operationError({ code: "PGRST202", message: "RPC interna ausente" }, fallback), incompatibleDatabase);
+  assert.equal(operationError({ code: "P0001", message: "Publique termos definitivos para emitir" }, fallback), unpublishedTerms);
+  assert.match(operationError({ code: "PGRST003", message: "Timeout interno" }, fallback), /falha temporária/);
+  assert.equal(operationError({ code: "P0001", message: "Detalhe privado de uma falha inesperada" }, fallback), fallback);
+});
 
 test("especificações manuais preservam campos, texto anterior e valores repetidos", () => {
   const legacy = "Módulo antigo instalado\r\nMemória RAM: 16 GB\r\nMemória RAM: referência original\r\nPlaca de vídeo: GPU fictícia";

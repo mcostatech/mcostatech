@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { brlCents, dateValue, idValue, textValue, type ActionState } from "../../../lib/forms";
 import { formatDate } from "../../../lib/orders";
+import { operationError } from "../../../lib/supabase/operation-error";
 import { requireAdmin } from "../../../lib/supabase/server";
 
 export async function recordQuoteReceipt(_: ActionState, form: FormData): Promise<ActionState> {
@@ -15,7 +16,8 @@ export async function recordQuoteReceipt(_: ActionState, form: FormData): Promis
       p_order: id, p_quote: idValue(form, "quote"), p_date: date, p_channel: textValue(form, "channel", 15, true),
       p_reference: textValue(form, "reference", 1000, true),
     });
-    if (error || !data) return { message: "Confira a data, a versão vigente e a referência do recebimento." };
+    const failure = "Confira a data, a versão vigente e a referência do recebimento.";
+    if (error || !data) return { message: error ? operationError(error, failure) : failure };
     revalidatePath(`/admin/ordens/${id}`);
     return { ok: true, message: `Recebimento confirmado. Aprovação até ${formatDate(data)}.` };
   } catch {

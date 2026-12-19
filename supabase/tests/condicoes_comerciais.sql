@@ -22,12 +22,15 @@ declare
   order_b uuid;
   quote_a uuid;
   quote_b uuid;
+  quote_refused uuid;
   old_quote public.quotes%rowtype;
   a public.service_orders%rowtype;
   policy private.storage_policies%rowtype;
   session_a text;
   session_b text;
   decision text;
+  refusal text;
+  pin_version_a uuid;
   protocol uuid;
   submission uuid := gen_random_uuid();
   sample_days int;
@@ -50,6 +53,12 @@ begin
     perform set_config('request.jwt.claim.sub',actor::text,true);
     set local role authenticated;
     assert (public.mct_commercial_settings()->>'storageActive')::boolean=false;
+    if not exists (select 1 from public.service_terms where contract_ready) then
+      begin
+        perform public.mct_issue_commercial_quote(gen_random_uuid(),null,items,0,'{}');
+        raise exception 'Orçamento emitido sem termos' using errcode='P0098';
+      exception when raise_exception then assert sqlerrm='Publique termos definitivos para emitir'; end;
+    end if;
     begin
       perform public.mct_publish_commercial_terms('Termos fictícios', 'Texto fictício.',true,true);
       raise exception 'Publicação sem identificação foi aceita' using errcode='P0098';
@@ -65,9 +74,23 @@ begin
     perform public.mct_update_order_operations(order_a,'backup',jsonb_build_object('date',today,'status','parcial','notes','Arquivo fictício parcialmente acessível'));
     perform public.mct_update_order_operations(order_b,'backup','{"status":"impossivel","notes":"Impossibilidade técnica fictícia"}');
     assert public.mct_order_operations(order_a)->>'retentionDueOn' is null, 'Contagem antes da entrega';
+    pin_version_a := (public.mct_tracking_admin(order_a)->>'pinVersion')::uuid;
+    assert pin_version_a is not null;
+    begin
+      perform public.mct_issue_commercial_quote(order_a,null,items,0,'{}');
+      raise exception 'Orçamento emitido antes do diagnóstico' using errcode='P0098';
+    exception when raise_exception then assert sqlerrm='Ordem fora da etapa de orçamento'; end;
     perform public.mct_change_status(order_a,'em_diagnostico',null,null);
-    quote_a := public.mct_issue_commercial_quote(order_a,null,items,250,jsonb_build_object('additional',300,'additionalDescription','Despesa fictícia informada'));
-    assert (select total_cents=2050 and valid_until is null and payment_condition='Na conclusão do serviço' from public.quotes where id=quote_a);
+    begin
+      perform public.mct_issue_commercial_quote(order_a,null,items,2001,'{}');
+      raise exception 'Desconto maior que o total aceito' using errcode='P0098';
+    exception when raise_exception then assert sqlerrm='Desconto acima do orçamento'; end;
+    quote_a := public.mct_issue_commercial_quote(order_a,null,items || '[{"kind":"peca","description":"Peça fictícia","quantity":1,"unit_cents":500}]',
+      250,'{"additional":300,"additionalDescription":"Despesa fictícia informada","methods":["pix","credito"],"installments":"2 vezes"}');
+    assert (select total_cents=2550 and valid_until is null and discount_cents=250 and additional_cents=300
+      and payment_methods=array['credito','pix']::text[] and installments='2 vezes' and payment_condition='Na conclusão do serviço'
+      from public.quotes where id=quote_a);
+    assert (select count(*) from public.quote_items where quote_id=quote_a)=2;
     begin
       perform public.mct_rotate_decision(order_a,false);
       raise exception 'Credencial emitida antes do recebimento' using errcode='P0098';
@@ -83,8 +106,13 @@ begin
     quote_b := public.mct_issue_commercial_quote(order_a,null,items,0,'{"payment":"Condição fictícia acordada"}');
     assert public.mct_record_quote_receipt(order_a,quote_b,today,'email','Recebimento fictício')=today+7;
     decision := public.mct_rotate_decision(order_a,false);
+    assert (public.mct_tracking_admin(order_a)->>'pinVersion')::uuid=pin_version_a, 'Nova versão alterou o PIN';
     select * into strict old_quote from public.quotes where id=quote_a;
     assert old_quote.receipt_on=today-8 and old_quote.valid_until=today-1;
+    perform public.mct_change_status(order_b,'em_diagnostico',null,null);
+    quote_refused := public.mct_issue_commercial_quote(order_b,null,items,0,'{}');
+    assert public.mct_record_quote_receipt(order_b,quote_refused,today,'email','Recebimento fictício para recusa')=today+7;
+    refusal := public.mct_rotate_decision(order_b,false);
     reset role;
 
     perform set_config('request.jwt.claim.sub','',true);
@@ -94,6 +122,8 @@ begin
     session_b := public.mct_verify_tracking_pin(digest_b,pin_b,false,bucket,gateway)->>'session';
     assert session_a is not null and session_b is not null;
     assert public.mct_submit_portal_request(code_a,gateway,bucket,submission,'cancelamento',null) is null;
+    assert not public.mct_decide_portal(session_b,decision,1,terms,'recusado',bucket,gateway), 'Credencial de outra OS aceitou a recusa';
+    assert public.mct_decide_portal(session_b,refusal,1,terms,'recusado',bucket,gateway), 'Recusa com credencial independente falhou';
     assert public.mct_decide_portal(session_a,decision,2,terms,'aprovado',bucket,gateway), 'Credencial independente recusada';
     protocol := public.mct_submit_portal_request(session_a,gateway,bucket,submission,'arrependimento',null);
     assert protocol is not null;
@@ -106,6 +136,7 @@ begin
     assert jsonb_array_length(public.mct_portal_snapshot(session_b,gateway)->'requests')=0;
     assert response::text not like '%Acordo fictício%' and response::text not like '%Arquivo fictício parcialmente%';
     reset role;
+    assert (select qa.decision='recusado' from public.quote_approvals qa where qa.quote_id=quote_refused);
 
     perform set_config('request.jwt.claim.sub',actor::text,true);
     set local role authenticated;

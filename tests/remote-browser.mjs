@@ -11,6 +11,7 @@ import { chromium } from "playwright-core";
 import { commercialDate } from "../src/lib/commercial.ts";
 
 const project = "https://tjbzqqouyacoumukqdzl.supabase.co";
+const pinOnly = process.argv.includes("--pin-only");
 const env = parseEnv(await readFile(".env.local", "utf8"));
 assert.equal(env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, ""), project, "Use somente o Supabase mcostatech-dev.");
 assert.ok(env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.startsWith("sb_publishable_"), "Chave publicável ausente.");
@@ -95,8 +96,15 @@ async function openOrder(page, mode) {
   await click(page, "Confirmar e criar OS");
   const pin = await page.getByLabel("PIN de acesso desta ordem").inputValue();
   assert.ok(/^[0-9]{8}$/.test(pin), "PIN indisponível após abrir a ordem.");
+  if (mode === "new") {
+    await click(page, "Copiar PIN");
+    await page.getByRole("status").filter({ hasText: "PIN copiado." }).waitFor();
+    assert.ok(await page.evaluate(async (expected) => (await navigator.clipboard.readText()) === expected, pin));
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+  }
   await page.getByRole("link", { name: "Abrir ordem de serviço" }).click();
   await page.waitForURL("**/admin/ordens/*?criada=1");
+  assert.equal(await page.getByLabel("PIN de acesso desta ordem").count(), 0);
   const url = page.url().split("?")[0];
   return { url, pin, number: await page.getByRole("heading", { level: 1 }).innerText() };
 }
@@ -134,17 +142,20 @@ try {
     chromiumSandbox: true,
   });
   const adminContext = await browser.newContext({ viewport: { width: 1440, height: 950 }, reducedMotion: "reduce" });
+  await adminContext.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   const admin = await adminContext.newPage();
   phase = "login administrativo";
   await admin.goto(origin + "/admin/login");
   console.log("Navegador aberto em " + origin + "/admin/login");
-  const terminal = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    await terminal.question("Entre com o administrador de teste e confirme para iniciar a auditoria.\n", { signal: AbortSignal.timeout(600000) });
-  } finally {
-    terminal.close();
+  if (!pinOnly) {
+    const terminal = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      await terminal.question("Entre com o administrador de teste e confirme para iniciar a auditoria.\n", { signal: AbortSignal.timeout(600000) });
+    } finally {
+      terminal.close();
+    }
   }
-  await admin.waitForURL("**/admin", { timeout: 30000 });
+  await admin.waitForURL("**/admin", { timeout: pinOnly ? 600000 : 30000 });
   await admin.getByRole("heading", { name: "Visão geral", exact: true }).waitFor();
   assert.ok((await adminContext.cookies()).filter(({ name }) => /^mct-admin-session(?:\.\d+)?$/.test(name))
     .some((entry) => entry.httpOnly && entry.secure && entry.sameSite === "Lax"));
@@ -153,7 +164,7 @@ try {
   phase = "conferir configuração comercial fictícia";
   await admin.goto(origin + "/admin/configuracoes");
   const commercialFlow = await admin.getByRole("heading", { name: "Condições comerciais" }).isVisible();
-  if (commercialFlow) {
+  if (commercialFlow && !pinOnly) {
     const latestTerms = admin.locator("summary").filter({ hasText: /^Versão \d+ ·/ }).first();
     assert.ok(await latestTerms.count() && /^Versão \d+ · Termos fictícios/.test(await latestTerms.innerText()),
       "Prepare uma versão aprovada exclusivamente fictícia como a mais recente no Supabase de desenvolvimento.");
@@ -178,6 +189,7 @@ try {
   const third = await openOrder(admin, "new-equipment");
   assert.equal(new Set([primary.number, secondary.number, third.number]).size, 3);
   checked("Três combinações na abertura em quatro etapas e dados preservados ao voltar");
+  checked("PIN de oito dígitos copiado e ausente na ordem após navegar");
 
   phase = "códigos permanentes e compartilhamento";
   await admin.goto(secondary.url);
@@ -235,80 +247,108 @@ try {
   await client.getByRole("heading", { name: primary.number, exact: true }).waitFor();
   checked("PIN por ordem, rejeição na quinta falha, dados autorizados, isolamento e dispositivo lembrado");
 
-  phase = "orçamento e decisão independente";
-  admin.on("dialog", (dialog) => dialog.accept());
-  const termsTitle = "Termos fictícios de auditoria " + seed;
-  if (!commercialFlow) {
-    await admin.goto(origin + "/admin/configuracoes");
-    const termsForm = admin.locator("form").filter({ has: admin.getByRole("button", { name: "Publicar versão", exact: true }) });
-    await termsForm.locator('[name="title"]').fill(termsTitle);
-    await termsForm.locator('[name="body"]').fill("Texto fictício exclusivo para testes do mcostatech-dev, sem efeito comercial.");
-    await termsForm.locator('[name="confirmed"]').check();
-    await click(admin, "Publicar versão");
-    await admin.getByText(termsTitle, { exact: false }).waitFor();
-  }
-  await admin.goto(primary.url);
-  if (commercialFlow) {
-    assert.ok(await admin.getByText(/Termos versão \d+/).isVisible());
+  if (pinOnly) {
+    phase = "redefinição, revogação e impressão";
+    admin.on("dialog", (dialog) => dialog.accept());
+    await admin.getByText("Redefinir PIN de acesso", { exact: true }).click();
+    await click(admin, "Redefinir PIN");
+    const replacement = await admin.getByLabel("PIN de acesso desta ordem").inputValue();
+    assert.ok(/^[0-9]{8}$/.test(replacement) && replacement !== primary.pin);
+    await admin.reload();
+    assert.equal(await admin.getByLabel("PIN de acesso desta ordem").count(), 0);
+    assert.ok((await getTracking(admin)).tracking === first.tracking, "A redefinição alterou o link permanente.");
+    await client.reload();
+    await client.waitForURL("**/rastreamento");
+    await client.goto(first.tracking);
+    await field(client, "pin").fill(primary.pin);
+    await click(client, "Acessar minha OS");
+    await client.getByRole("alert").filter({ hasText: /Não foi possível confirmar/ }).waitFor();
+    await field(client, "pin").fill(replacement);
+    await click(client, "Acessar minha OS");
+    await client.waitForURL("**/rastreamento/ordem");
+    assert.ok(!(await client.locator(".order-portal").innerText()).includes(replacement));
+    await client.emulateMedia({ media: "print" });
+    assert.ok(await client.getByRole("button", { name: "Imprimir ou salvar PDF" }).isHidden());
+    const pdf = await client.pdf({ preferCSSPageSize: true });
+    assert.match(pdf.toString("latin1"), /\/MediaBox \[0 0 59[45][^ ]* 84[12]/);
+    await writeFile(resolve(captureDirectory, "ordem-ficticia-a4.pdf"), pdf);
+    checked("Redefinição mantém o link, invalida PIN e sessão anteriores e permite impressão A4 pelo cliente");
   } else {
-    const termOption = field(admin, "terms").locator("option").filter({ hasText: termsTitle });
-    await field(admin, "terms").selectOption(await termOption.getAttribute("value"));
-  }
-  await fill(admin, { item_description: "Serviço fictício da auditoria", item_quantity: "2", item_amount: "100,00", discount: "15,00" });
-  await click(admin, "Emitir versão");
-  await admin.locator('.status-tag[data-status="aguardando_aprovacao"]').waitFor();
-  if (commercialFlow) {
-    const receiptPanel = admin.locator("section").filter({ has: admin.getByRole("heading", { name: "Recebimento do orçamento" }) });
-    await fill(receiptPanel, { date: commercialDate(), reference: "Recebimento fictício no teste" });
-    await field(receiptPanel, "channel").selectOption("presencial");
-    await click(receiptPanel, "Confirmar recebimento");
-  }
-  await click(admin, "Emitir código de decisão");
-  const decision = await admin.getByLabel("Código de decisão", { exact: true }).inputValue();
-  assert.ok(/^[0-9a-f]{36}$/.test(decision) && decision !== first.code);
-  await client.reload();
-  const quote = client.getByRole("heading", { name: "Orçamento", exact: true }).locator("xpath=..");
-  await quote.getByText(/185,00/).waitFor();
-  await capture(quote, "04-orcamento.png");
-  const timeline = client.getByRole("region", { name: "Etapas do atendimento" });
-  await capture(timeline, "05-timeline-desktop.png");
-  await client.setViewportSize({ width: 390, height: 844 });
-  await client.getByRole("button", { name: "Ativar tema escuro" }).click();
-  await capture(timeline, "06-timeline-mobile-escuro.png");
-  await field(client, "approvalCode").fill(first.code);
-  await client.getByLabel(/Conferi a versão/).check();
-  await click(client, "Aprovar orçamento");
-  await client.getByRole("alert").filter({ hasText: /Não foi possível registrar a decisão/ }).waitFor();
-  await field(client, "approvalCode").fill(decision);
-  await client.getByLabel(/Conferi a versão/).check();
-  await click(client, "Aprovar orçamento");
-  await client.getByText(/Decisão registrada pelo cliente no portal/).waitFor();
-  checked("Orçamento de R$ 185,00, termos versionados e aprovação com credencial separada");
+    phase = "orçamento e decisão independente";
+    admin.on("dialog", (dialog) => dialog.accept());
+    const termsTitle = "Termos fictícios de auditoria " + seed;
+    if (!commercialFlow) {
+      await admin.goto(origin + "/admin/configuracoes");
+      const termsForm = admin.locator("form").filter({ has: admin.getByRole("button", { name: "Publicar versão", exact: true }) });
+      await termsForm.locator('[name="title"]').fill(termsTitle);
+      await termsForm.locator('[name="body"]').fill("Texto fictício exclusivo para testes do mcostatech-dev, sem efeito comercial.");
+      await termsForm.locator('[name="confirmed"]').check();
+      await click(admin, "Publicar versão");
+      await admin.getByText(termsTitle, { exact: false }).waitFor();
+    }
+    await admin.goto(primary.url);
+    if (commercialFlow) {
+      assert.ok(await admin.getByText(/Termos versão \d+/).isVisible());
+    } else {
+      const termOption = field(admin, "terms").locator("option").filter({ hasText: termsTitle });
+      await field(admin, "terms").selectOption(await termOption.getAttribute("value"));
+    }
+    await fill(admin, { item_description: "Serviço fictício da auditoria", item_quantity: "2", item_amount: "100,00", discount: "15,00" });
+    await click(admin, "Emitir versão");
+    await admin.locator('.status-tag[data-status="aguardando_aprovacao"]').waitFor();
+    if (commercialFlow) {
+      const receiptPanel = admin.locator("section").filter({ has: admin.getByRole("heading", { name: "Recebimento do orçamento" }) });
+      await fill(receiptPanel, { date: commercialDate(), reference: "Recebimento fictício no teste" });
+      await field(receiptPanel, "channel").selectOption("presencial");
+      await click(receiptPanel, "Confirmar recebimento");
+    }
+    await click(admin, "Emitir código de decisão");
+    const decision = await admin.getByLabel("Código de decisão", { exact: true }).inputValue();
+    assert.ok(/^[0-9a-f]{36}$/.test(decision) && decision !== first.code);
+    await client.reload();
+    const quote = client.getByRole("heading", { name: "Orçamento", exact: true }).locator("xpath=..");
+    await quote.getByText(/185,00/).waitFor();
+    await capture(quote, "04-orcamento.png");
+    const timeline = client.getByRole("region", { name: "Etapas do atendimento" });
+    await capture(timeline, "05-timeline-desktop.png");
+    await client.setViewportSize({ width: 390, height: 844 });
+    await client.getByRole("button", { name: "Ativar tema escuro" }).click();
+    await capture(timeline, "06-timeline-mobile-escuro.png");
+    await field(client, "approvalCode").fill(first.code);
+    await client.getByLabel(/Conferi a versão/).check();
+    await click(client, "Aprovar orçamento");
+    await client.getByRole("alert").filter({ hasText: /Não foi possível registrar a decisão/ }).waitFor();
+    await field(client, "approvalCode").fill(decision);
+    await client.getByLabel(/Conferi a versão/).check();
+    await click(client, "Aprovar orçamento");
+    await client.getByText(/Decisão registrada pelo cliente no portal/).waitFor();
+    checked("Orçamento de R$ 185,00, termos versionados e aprovação com credencial separada");
 
-  phase = "conclusão, preservação de código e A4";
-  await admin.reload();
-  await admin.locator('.status-tag[data-status="orcamento_aprovado"]').waitFor();
-  for (const status of ["em_manutencao", "em_testes_finais", "pronto_para_retirada", "entregue"]) {
-    await changeStatus(admin, status);
+    phase = "conclusão, preservação de código e A4";
+    await admin.reload();
+    await admin.locator('.status-tag[data-status="orcamento_aprovado"]').waitFor();
+    for (const status of ["em_manutencao", "em_testes_finais", "pronto_para_retirada", "entregue"]) {
+      await changeStatus(admin, status);
+    }
+    assert.equal((await getTracking(admin)).code, first.code);
+    await client.reload();
+    await client.getByRole("heading", { name: primary.number, exact: true }).waitFor();
+    await client.getByText("Entrega registrada", { exact: true }).waitFor();
+    await client.emulateMedia({ media: "print" });
+    assert(await client.getByRole("button", { name: "Imprimir ou salvar PDF" }).isHidden());
+    const pdf = await client.pdf({ preferCSSPageSize: true });
+    assert.match(pdf.toString("latin1"), /\/MediaBox \[0 0 59[45][^ ]* 84[12]/);
+    await writeFile(resolve(captureDirectory, "07-ordem-ficticia-a4.pdf"), pdf);
+    await client.emulateMedia({ media: "screen" });
+    await click(client, "Encerrar consulta");
+    await client.waitForURL("**/rastreamento");
+    assert.equal((await clientContext.cookies()).some(({ name }) => name === "mct-tracking"), false);
+    await click(admin, "Sair");
+    await admin.waitForURL("**/admin/login");
+    await admin.goto(origin + "/admin");
+    await admin.waitForURL("**/admin/login");
+    checked("Entrega concluída, código preservado, PDF A4 e logout das duas sessões");
   }
-  assert.equal((await getTracking(admin)).code, first.code);
-  await client.reload();
-  await client.getByRole("heading", { name: primary.number, exact: true }).waitFor();
-  await client.getByText("Entrega registrada", { exact: true }).waitFor();
-  await client.emulateMedia({ media: "print" });
-  assert(await client.getByRole("button", { name: "Imprimir ou salvar PDF" }).isHidden());
-  const pdf = await client.pdf({ preferCSSPageSize: true });
-  assert.match(pdf.toString("latin1"), /\/MediaBox \[0 0 59[45][^ ]* 84[12]/);
-  await writeFile(resolve(captureDirectory, "07-ordem-ficticia-a4.pdf"), pdf);
-  await client.emulateMedia({ media: "screen" });
-  await click(client, "Encerrar consulta");
-  await client.waitForURL("**/rastreamento");
-  assert.equal((await clientContext.cookies()).some(({ name }) => name === "mct-tracking"), false);
-  await click(admin, "Sair");
-  await admin.waitForURL("**/admin/login");
-  await admin.goto(origin + "/admin");
-  await admin.waitForURL("**/admin/login");
-  checked("Entrega concluída, código preservado, PDF A4 e logout das duas sessões");
 } catch (error) {
   const location = error.stack?.match(/remote-browser\.mjs:\d+:\d+/)?.[0];
   console.error("Falha na etapa " + phase + " (" + error.name + (location ? ", " + location : "") + ").");

@@ -6,6 +6,7 @@ import { brlCents, dateValue, idValue, textValue, type ActionState } from "../..
 import { normalizeCpf, normalizePhone, trackingCode } from "../../../lib/customer";
 import { equipmentSpecFieldLength, equipmentSpecFields, equipmentSpecsLength, joinEquipmentSpecs } from "../../../lib/equipment-specs";
 import { formatDate, isOrderStatus } from "../../../lib/orders";
+import { incompatibleDatabase, operationError } from "../../../lib/supabase/operation-error";
 import { requireAdmin } from "../../../lib/supabase/server";
 import { openTrackingCode, sealTrackingCode } from "../../../lib/supabase/tracking-code";
 import { issueTrackingPin, trackingPinConfigured } from "../../../lib/supabase/tracking-pin";
@@ -13,6 +14,7 @@ import type { CustomerInput, EquipmentInput, QuoteItemInput } from "../../../typ
 
 const invalid = { message: "Confira os dados informados e tente novamente." };
 const rejected = { message: "Operação indisponível para os dados ou para a etapa atual." };
+const pinUnavailable = { message: "A emissão de PIN está indisponível neste ambiente. Verifique a configuração do servidor." };
 
 function customerInput(form: FormData): CustomerInput {
   const phone = normalizePhone(textValue(form, "phone", 30, true));
@@ -107,12 +109,13 @@ export async function updateEquipment(_: ActionState, form: FormData): Promise<A
 
 export async function createOrder(_: ActionState, form: FormData): Promise<ActionState> {
   const { db } = await requireAdmin();
-  if (!trackingPinConfigured()) return { message: "A emissão de PIN está indisponível neste ambiente." };
+  if (!trackingPinConfigured()) return pinUnavailable;
+  const missingOrderFields = { message: "Confira os dados obrigatórios do cliente, do equipamento e do problema relatado antes de criar a OS." };
   try {
     const request = idValue(form, "request");
     const newCustomer = form.get("customer_mode") === "new";
     const newEquipment = form.get("equipment_mode") === "new";
-    if (newCustomer && !newEquipment) return invalid;
+    if (newCustomer && !newEquipment) return missingOrderFields;
     const { digest, sealed } = sealTrackingCode(request);
     const issued = issueTrackingPin(digest);
     const equipment = newEquipment ? equipmentInput(form) : null;
@@ -139,11 +142,12 @@ export async function createOrder(_: ActionState, form: FormData): Promise<Actio
     if (error?.message === "possible_customer_duplicate") return {
       duplicate: true, message: "Há um cadastro semelhante. Volte à etapa Cliente para buscar o cadastro ou confirme que se trata de outra pessoa.",
     };
-    if (error || !data) return rejected;
+    if (error) return { message: operationError(error, "Não foi possível abrir a ordem. Confira o cliente e o equipamento selecionados.") };
+    if (!data) return rejected;
     revalidatePath("/admin/ordens");
     return { ok: true, orderId: data.id, trackingPin: data.pinIssued ? issued.pin : undefined };
   } catch {
-    return invalid;
+    return missingOrderFields;
   }
 }
 
@@ -231,7 +235,12 @@ export async function createQuote(_: ActionState, form: FormData): Promise<Actio
   try {
     const id = idValue(form, "id");
     const methods = form.getAll("payment_method");
-    if (!methods.length || !methods.every((value) => value === "pix" || value === "debito" || value === "credito")) return invalid;
+    if (!methods.length || !methods.every((value) => value === "pix" || value === "debito" || value === "credito")) {
+      return { message: "Selecione pelo menos uma forma de pagamento válida." };
+    }
+    const additional = brlCents(textValue(form, "additional", 10) || "0");
+    const additionalDescription = textValue(form, "additional_description", 400) || null;
+    if (additional > 0 && !additionalDescription) return { message: "Descreva as despesas adicionais informadas." };
     const { error } = await db.rpc("mct_issue_commercial_quote", {
       p_order: id,
       p_description: textValue(form, "description", 2000) || null,
@@ -239,8 +248,7 @@ export async function createQuote(_: ActionState, form: FormData): Promise<Actio
       p_discount: brlCents(textValue(form, "discount", 10) || "0"),
       p_details: {
         methods,
-        additional: brlCents(textValue(form, "additional", 10) || "0"),
-        additionalDescription: textValue(form, "additional_description", 400) || null,
+        additional, additionalDescription,
         payment: textValue(form, "payment", 500) || null,
         installments: textValue(form, "installments", 500) || null,
         warranty: textValue(form, "warranty", 1000) || null,
@@ -248,11 +256,11 @@ export async function createQuote(_: ActionState, form: FormData): Promise<Actio
         schedule: textValue(form, "schedule", 1000) || null,
       },
     });
-    if (error) return rejected;
+    if (error) return { message: operationError(error, "Não foi possível emitir o orçamento. Confira os dados e a etapa da OS.") };
     revalidatePath(`/admin/ordens/${id}`);
     return { ok: true, message: "Versão emitida. Confirme o recebimento pelo cliente para iniciar o prazo." };
   } catch {
-    return invalid;
+    return { message: "Confira os itens, os valores, o desconto e as datas do orçamento." };
   }
 }
 
@@ -322,16 +330,22 @@ export async function preserveTracking(_: ActionState, form: FormData): Promise<
 
 export async function resetTrackingPin(_: ActionState, form: FormData): Promise<ActionState> {
   const { db } = await requireAdmin();
-  if (!trackingPinConfigured()) return { message: "A emissão de PIN está indisponível neste ambiente." };
+  if (!trackingPinConfigured()) return pinUnavailable;
   try {
     const order = idValue(form, "id");
-    const { data: credential } = await db.rpc("mct_tracking_admin", { p_order: order });
-    if (!credential?.codeDigest || credential.blocked) return rejected;
+    const { data: credential, error: credentialError } = await db.rpc("mct_tracking_admin", { p_order: order });
+    if (credentialError) return { message: operationError(credentialError, "Não foi possível consultar o acompanhamento desta ordem.") };
+    if (!credential || credential.blocked) return { message: "A ordem precisa de um código de acompanhamento ativo para receber um PIN." };
+    if (!credential.codeDigest || credential.pinVersion === undefined) return { message: incompatibleDatabase };
+    if (credential.expiresAt && Date.parse(credential.expiresAt) <= Date.now()) {
+      return { message: "O código de acompanhamento expirou. A emissão de PIN exige um código ativo." };
+    }
     const issued = issueTrackingPin(credential.codeDigest);
-    const { data } = await db.rpc("mct_reset_tracking_pin", {
+    const { data, error } = await db.rpc("mct_reset_tracking_pin", {
       p_order: order, p_code_digest: credential.codeDigest, p_pin_digest: issued.digest, p_previous: credential.pinVersion,
     });
-    if (!data) return { message: "O PIN não pôde ser emitido. Confira o acompanhamento e tente novamente." };
+    if (error) return { message: operationError(error, "Não foi possível emitir o PIN para esta ordem.") };
+    if (!data) return { message: "O PIN não foi alterado. Atualize a página e confira o código de acompanhamento antes de tentar novamente." };
     revalidatePath(`/admin/ordens/${order}`);
     return { ok: true, trackingPin: issued.pin, message: "PIN emitido. As sessões anteriores foram encerradas." };
   } catch {
