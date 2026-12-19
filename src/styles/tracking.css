@@ -17,7 +17,7 @@
 .order-quote-meta { color: var(--color-text-muted); font-size: var(--fs-sm); }
 .order-total { margin-block-start: 0.35rem; padding: 0.85rem; background: var(--color-surface-alt); border-radius: var(--radius-sm); }
 .order-total strong:last-child { color: var(--color-primary); font-size: var(--fs-xl); font-variant-numeric: tabular-nums; }
-.access-page { width: min(100% - 2rem, 29rem); margin: clamp(1rem, 6vw, 4rem) auto; display: grid; gap: 1rem; }
+.access-page { width: min(100% - 2rem, 29rem); margin: clamp(1rem, 6vw, 4rem) auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .access-top, .access-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; justify-content: space-between; }
 .access-page > * + * { margin-top: 0; }
 .access-card { gap: 0.85rem; padding: clamp(1rem, 5vw, 1.75rem); }

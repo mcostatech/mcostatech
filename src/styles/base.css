@@ -31,6 +31,8 @@ body {
     color var(--duration-base) var(--ease-out);
 }
 
+@media (max-width: 639px) { body { overflow-wrap: anywhere; } }
+
 img,
 svg,
 picture {

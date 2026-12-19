@@ -169,6 +169,10 @@ function startFixture() {
     if (table) {
       result = request.headers.accept?.includes("vnd.pgrst.object") ? (table[0] ?? null) : table;
       headers["Content-Range"] = table.length ? "0-" + (table.length - 1) + "/" + table.length : "*/0";
+      if (tableName === "service_orders" && endpoint.searchParams.get("limit") === "20") {
+        const offset = Number(endpoint.searchParams.get("offset") ?? 0);
+        headers["Content-Range"] = `${offset}-${offset}/42`;
+      }
     }
     response.writeHead(200, headers).end(JSON.stringify(result));
   });
@@ -382,23 +386,30 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
           return Math.abs(icon.x + icon.width / 2 - bounds.x - bounds.width / 2) + Math.abs(icon.y + icon.height / 2 - bounds.y - bounds.height / 2);
         });
         assert(center < 2);
+        if (process.env.MCT_TEST_GA === "1") {
+          if (colorScheme === "dark") await page.getByRole("button", { name: "Preferências de cookies" }).click();
+          await page.getByRole("heading", { name: "Sua privacidade" }).waitFor();
+          await captureSection(page, ".privacy-banner", `cookies-desktop-${colorScheme}`);
+          await page.setViewportSize({ width: 390, height: 844 });
+          await captureSection(page, ".privacy-banner", `cookies-mobile-${colorScheme}`);
+          await page.getByRole("button", { name: "Recusar opcionais" }).click();
+          await page.setViewportSize({ width: 1440, height: 950 });
+        }
         await capture(page, `landing-${colorScheme}`);
         await captureSection(page, "#como-funciona", `processo-${colorScheme}`);
         for (const [layout, width] of [["desktop", 1440], ["tablet", 820], ["mobile", 390]]) {
           await page.setViewportSize({ width, height: 844 });
           await captureSection(page, "#servicos", `servicos-${layout}-${colorScheme}`);
         }
-        if (process.env.MCT_TEST_GA === "1") {
-          await page.getByRole("heading", { name: "Sua privacidade" }).waitFor();
-          await captureSection(page, ".privacy-banner", `cookies-mobile-${colorScheme}`);
-          await page.setViewportSize({ width: 1440, height: 950 });
-          await captureSection(page, ".privacy-banner", `cookies-desktop-${colorScheme}`);
-        }
       }
       await page.setViewportSize({ width: 320, height: 844 });
+      if (process.env.MCT_TEST_GA === "1") await page.getByRole("button", { name: "Preferências de cookies" }).click();
       await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
-      assert.equal(await page.locator("#servicos").evaluate((section) => section.scrollWidth - section.clientWidth), 0);
-      await page.evaluate(() => { document.documentElement.style.removeProperty("font-size"); });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, "Landing com texto a 200%");
+      await page.evaluate(() => {
+        document.documentElement.style.removeProperty("font-size");
+        localStorage.removeItem("mcostatech-analytics-consent");
+      });
     });
 
     await t.test("acesso administrativo, recuperação e suporte do rastreamento", async () => {
@@ -430,6 +441,12 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
       await page.getByText(/Se o endereço puder recuperar o acesso/).waitFor();
       await page.goto(app.origin + "/admin/redefinir-senha");
       await page.waitForURL("**/admin/login");
+      await page.setViewportSize({ width: 320, height: 844 });
+      for (const path of ["/admin/login", "/admin/recuperar", "/rastreamento", "/privacidade"]) {
+        await page.goto(app.origin + path);
+        await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, `${path} com texto a 200%`);
+      }
     });
 
     await t.test("consentimento e parâmetros do GA4 com tag interceptada", async (subtest) => {
@@ -767,6 +784,13 @@ test("build de produção, UX da landing e do portal e impressão", async (t) =>
           await admin.setViewportSize({ width: 1280, height: 900 });
         }
       }
+      await admin.goto(app.origin + "/admin/ordens?status=abertas&ordem=inversa");
+      await admin.getByRole("link", { name: "Próxima" }).click();
+      await admin.getByText("Página 2 de 3").waitFor();
+      const filters = new URL(admin.url()).searchParams;
+      assert.equal(filters.get("status"), "abertas");
+      assert.equal(filters.get("ordem"), "inversa");
+      assert.equal(filters.get("p"), "2");
       mock.setAdmin(false);
       await admin.goto(app.origin + "/admin/ordens");
       await admin.waitForURL("**/admin/login");
