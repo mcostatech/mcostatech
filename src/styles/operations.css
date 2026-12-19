@@ -15,8 +15,22 @@
 .auth-card h1 { font-size: var(--fs-xl); overflow-wrap: anywhere; }
 .auth-card .operational-form fieldset > .btn { width: 100%; min-height: 2.75rem; }
 .auth-password { display: grid; width: 100%; gap: var(--space-3xs); }
-.auth-password__input { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-xs); }
-.auth-password__input button { min-height: 2.75rem; font-size: var(--fs-xs); padding: 0; }
+.auth-password__input { position: relative; }
+.operational-form .auth-password__input input { padding-inline-end: calc(2.75rem + var(--space-xs)); }
+.auth-password__input input::-ms-reveal { display: none; }
+.auth-password__toggle {
+  position: absolute;
+  inset-block: 1px;
+  inset-inline-end: 1px;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+}
+.auth-password__toggle:hover { background: var(--color-surface-alt); color: var(--color-text); }
+.auth-password__toggle:focus-visible { outline-offset: -3px; }
 .admin-sidebar, .admin-desktop-toggle, .admin-compact-brand { display: none; }
 
 .admin-shell > main, .admin-panel, .operational-form fieldset {
