@@ -5,7 +5,8 @@ O repositório de revisão é `mcostatech/mcostatech`. A branch `feature/migraca
 ## Antes de liberar
 
 - Confirme um plano de hospedagem compatível com uso comercial, confirme o branch de produção e controle deploys automáticos antes de push, abertura de PR e merge. [Integração Git e deploy automático](https://vercel.com/docs/project-configuration/git-configuration)
-- Aprove o texto da política de privacidade e as condições operacionais. Informe responsável pela empresa e canal de privacidade, eventual cobrança de diagnóstico, validade de orçamento, garantia, pagamentos, cancelamento, retirada, retenção de dados, backup de equipamentos, expediente, feriados e recessos.
+- Aprove a política de privacidade e a versão dos termos comerciais depois de preencher a identificação em canal privado. Reveja as [condições comerciais aprovadas](CONDICOES-COMERCIAIS.md), a proporcionalidade da taxa de guarda, os feriados efetivos e as práticas de privacidade antes de autorizar uso em produção.
+- Obtenha a aprovação visual do responsável pelo [roteiro de revisão](AUDITORIA-VISUAL.md). Mantenha o PR em rascunho até a autorização expressa de merge e publicação.
 - Valide a proteção proporcional ao conteúdo que será exibido. Os seis dígitos e o link dão acesso à ordem, com limitação de tentativas. Um terceiro que conheça ambos ainda pode consultar a projeção autorizada. Para diagnósticos ou anexos sensíveis, decida sobre um PIN independente antes de publicar esse conteúdo. A aprovação do orçamento usa sua própria credencial.
 - Confirme o resultado da integração real, SMTP, tempos de sessão e estratégia de restauração. Verifique os checks do PR, a lista de migrations e a ausência de segredos nos commits.
 
@@ -41,6 +42,8 @@ Salve as variáveis para a próxima publicação autorizada. Cada alteração s�
 ## Supabase de produção
 
 As migrations 001 a 009 estão aplicadas e conferidas em `mcostatech-prod`. O usuário de Auth indicado está vinculado a um perfil ativo, o cadastro público está desabilitado e o hash do gateway está registrado. O segredo correspondente está na cópia de trabalho local com permissões restritas. Cadastre `MCOSTA_GATEWAY_SECRET` em **Settings → Environment Variables → Production**, como **Sensitive**, e guarde uma cópia em cofre. A configuração de SMTP está presente. A entrega do e-mail de recuperação precisa ser testada em origem autorizada. As etapas abaixo também servem para a preparação de um novo destino. Consulte [as evidências de provisionamento](PROGRESSO.md#provisionamento-do-auth-e-do-gateway-em-produção).
+
+O fluxo comercial exige 010 a 012. Para uma liberação futura, confirme o histórico do destino com referência explícita, simule as versões pendentes, confira um backup atualizado e obtenha autorização para o banco e a versão da aplicação. A emissão e a publicação de termos mudam de RPC. Para rollback, mantenha uma versão de aplicação compatível com as novas RPCs e use migration corretiva quando precisar alterar o esquema.
 
 1. Com autorização, confirme o projeto separado indicado pelo responsável e revise cotas, região, recuperação e plano. Aponte a Supabase CLI explicitamente para o ID de produção e compare nome, referência e histórico.
 2. Compare as migrations 001 a 009 com o destino. Simule `npx supabase@3.7.0 db push --remote=<ID_PRODUCAO> --dry-run --skip-vault`, revise a saída e aguarde autorização antes de aplicar. Os arquivos em `supabase/tests/` se destinam ao desenvolvimento e ficam fora da aplicação. [Referência da Supabase CLI](https://supabase.com/docs/reference/cli/introduction)

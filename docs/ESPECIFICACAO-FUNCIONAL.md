@@ -28,4 +28,6 @@ O administrador pode emitir uma credencial de decisão separada, associada à ve
 
 O painel administra campos autorizados e internos, equipamento, calendário, comunicados, termos, orçamentos e permissões de consulta. A prévia usa a mesma projeção pública e o mesmo componente da consulta. A impressão nativa em A4 remove controles e credenciais.
 
-Expediente, feriados, recessos, texto de termos e demais condições comerciais serão cadastrados após confirmação do responsável. Os cálculos de dias úteis usam apenas dias informados e exceções, como ferramenta de planejamento. Uma previsão só é publicada depois de registrada.
+Consulte as [condições comerciais e o expediente aprovados](CONDICOES-COMERCIAIS.md). Uma versão comercial do orçamento só recebe aprovação após confirmação documentada do recebimento e dentro do prazo. O portal registra solicitações com protocolo, em uma sessão restrita à ordem, e mostra datas de retirada e garantia quando pertinentes. A impressão usa os valores, condições e termos da versão exibida.
+
+O histórico de versões fica no painel, assim como a prova da comunicação, as exceções e o registro de backup dos arquivos. A publicação dos termos definitivos e a ativação de uma política de armazenamento dependem de autorização do responsável.

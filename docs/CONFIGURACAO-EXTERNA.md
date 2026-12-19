@@ -68,6 +68,8 @@ O responsável forneceu a URL e a chave publicável de produção. A cópia loca
 - **Perfil da Empresa no Google** — No perfil administrado pela MCosta Tech, abra **Ler avaliações** e revise o link de compartilhamento já usado pelo site. O site referencia o perfil em vez de republicar comentários.
 - **Supabase de produção** — O esquema, o vínculo administrativo, a desativação do cadastro público e o hash do gateway foram confirmados. O responsável confirmou o cadastro da chave de criptografia dos códigos permanentes em **Production**. A conferência das demais variáveis na hospedagem e o teste de recuperação seguem pendentes. Consulte o [provisionamento de produção](PROGRESSO.md#provisionamento-do-auth-e-do-gateway-em-produção).
 
+Para a etapa comercial, cadastre identificação do prestador somente em **Configurações operacionais** com acesso administrativo. Complete o calendário com feriados e exceções confirmados. Use a [minuta e o procedimento comercial](CONDICOES-COMERCIAIS.md) para revisar termos, política de guarda e privacidade antes de autorizar qualquer ativação. Para dados sintéticos e estados de tela, use o [roteiro de revisão visual](AUDITORIA-VISUAL.md).
+
 ## GA4
 
 1. Em **Vercel → projeto MCosta Tech → Settings → Environment Variables**, confira `NEXT_PUBLIC_GA_MEASUREMENT_ID` no ambiente **Production**. Use o ID oficial do fluxo Web informado pelo responsável, disponível na cópia de trabalho local de produção. Salve a variável para uma liberação futura autorizada. [Variáveis da Vercel](https://vercel.com/docs/environment-variables)

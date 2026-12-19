@@ -15,7 +15,7 @@
 | Perfil administrativo | Bloqueado | Sem atribuição de privilégios | Provisionamento por operador Supabase |
 | Credenciais e limitação de rastreamento | RPCs restritas à sessão da ordem | Bloqueado | Compartilhamento e bloqueio por operação restrita |
 
-As ordens usam identificadores internos e numeração administrativa com sequência transacional. O vínculo equipamento/cliente é validado por chave estrangeira composta. Orçamentos usam centavos inteiros, itens imutáveis por versão e decisão administrativa referenciada à versão exata. Aprovações e transições geram eventos. As tabelas não oferecem exclusão pelas credenciais da aplicação.
+As ordens usam identificadores internos e numeração administrativa gerada por sequência. O vínculo equipamento/cliente é validado por chave estrangeira composta. Orçamentos usam centavos inteiros, itens imutáveis por versão e decisão administrativa referenciada à versão exata. Aprovações e transições geram eventos. As tabelas não oferecem exclusão pelas credenciais da aplicação.
 
 O fluxo principal é Recebido → Em diagnóstico → Aguardando aprovação → Orçamento aprovado → Em manutenção → Em testes finais → Pronto para retirada → Entregue. Em manutenção pode aguardar peças. Um orçamento pode ser recusado e uma ordem pode ser cancelada enquanto aberta. A nova versão de um orçamento em andamento retorna a ordem à fila de aprovação. A decisão e a mudança de status ocorrem na mesma transação.
 
@@ -31,4 +31,4 @@ A limitação é persistida no PostgreSQL. A aplicação calcula um identificado
 
 O fluxo operacional requer testes de identidade, acesso negado, integridade dos vínculos, imutabilidade, transições, orçamento, consulta projetada e revogação. Os testes SQL de integração usam apenas o Supabase de desenvolvimento e dados fictícios. Auth, SMTP e PostgREST também devem ser verificados antes da publicação.
 
-Taxas, garantias, prazo de validade comercial, retenção e exclusão de dados exigem decisão do responsável. O MVP permite datas de validade informadas caso a caso, sem criar um prazo comercial padrão.
+O PostgreSQL calcula os prazos comerciais a partir do recebimento do orçamento, da comunicação de retirada ou da devolução efetiva, conforme a operação. As políticas de guarda são versionadas e exigem confirmação prévia na ordem. O portal recebe solicitações autenticadas pela própria sessão da ordem e o painel registra as providências. A configuração, a aprovação da minuta e as decisões de publicação estão descritas em [condições comerciais](CONDICOES-COMERCIAIS.md).

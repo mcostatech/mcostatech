@@ -1,5 +1,15 @@
 # Modelo de dados e permissões
 
+## Migrations comerciais
+
+| Versão | Mudança |
+| --- | --- |
+| 010 | Cria configuração e versões de política no esquema privado, completa horários ausentes, preserva a versão dos termos e estende o orçamento com pagamento, prazo, despesas e recebimento documentado. |
+| 011 | Adiciona registros de retirada e backup de arquivos à OS, solicitações privadas, filtros operacionais e projeções explícitas. O fluxo serializa pedidos e transições relevantes com lock na ordem. |
+| 012 | Corrige a referência de despesa adicional na função de emissão comercial. |
+
+Os novos campos são aditivos, com tratamento distinto para orçamentos legados. Clientes e o portal continuam sem leitura direta das tabelas. As RPCs administrativas validam perfil ativo e usam `search_path` fixo. A RPC anônima de solicitação exige sessão da ordem, gateway e limitação de origem. Os registros de auditoria usam as tabelas existentes, complementados pelo protocolo de solicitação.
+
 | Dados | Conteúdo e integridade |
 | --- | --- |
 | Administradores | Usuário do Supabase Auth, situação ativa e nome operacional. O provisionamento é feito pelo operador do projeto. |
@@ -43,4 +53,4 @@ O hash e a validade dos códigos legados permanecem no banco. A importação de 
 
 As especificações manuais usam a coluna `equipment.technical_specs` existente. A aplicação organiza os campos identificados no mesmo texto e conserva as demais linhas. A função de acompanhamento só inclui o conteúdo quando `show_equipment_specs` está ativo. O número de série completo fica no painel. A busca automática foi cancelada e não gerou migration nem tabela de catálogo.
 
-As sete RPCs disponíveis a `anon` são `mct_limit_auth`, `mct_public_notices`, `mct_portal_snapshot`, `mct_decide_portal`, `mct_verify_tracking`, `mct_resume_tracking` e `mct_close_tracking`. As rotas operacionais mantêm RLS e os contadores e credenciais ficam no esquema privado. A implantação deve manter o SQL e a aplicação compatíveis. Se uma revisão precisar ser revertida, preserve o novo controle de acesso e trate a recuperação com migration corretiva sincronizada ao aplicativo.
+Até a versão 009, as sete RPCs disponíveis a `anon` são `mct_limit_auth`, `mct_public_notices`, `mct_portal_snapshot`, `mct_decide_portal`, `mct_verify_tracking`, `mct_resume_tracking` e `mct_close_tracking`. A 011 acrescenta `mct_submit_portal_request`, restrita à sessão verificada da ordem. As rotas operacionais mantêm RLS e os contadores e credenciais ficam no esquema privado. A implantação deve manter o SQL e a aplicação compatíveis. Se uma revisão precisar ser revertida, preserve o novo controle de acesso e trate a recuperação com migration corretiva sincronizada ao aplicativo.

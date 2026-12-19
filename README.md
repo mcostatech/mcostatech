@@ -53,5 +53,6 @@ O arquivo `.env.example` lista as variáveis públicas e as credenciais técnica
 - [Banco de dados e permissões](docs/BANCO-DE-DADOS.md) e [segurança](docs/SEGURANCA.md)
 - [Configuração externa acompanhada](docs/CONFIGURACAO-EXTERNA.md), [auditoria da v2.0](docs/ENTREGA.md#auditoria-final-da-v20) e [preparação para publicação](docs/PUBLICACAO.md)
 - [Preview protegido na Vercel](docs/PREVIEW-VERCEL.md)
+- [Condições comerciais e operação](docs/CONDICOES-COMERCIAIS.md) e [roteiro de revisão visual](docs/AUDITORIA-VISUAL.md)
 
 A publicação depende de uma hospedagem compatível com o uso comercial. O [checklist de compatibilidade da Cloudflare](docs/DEPLOY.md#compatibilidade-para-uma-eventual-migração) está disponível para avaliação futura.
