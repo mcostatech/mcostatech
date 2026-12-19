@@ -31,7 +31,7 @@ A Vercel Hobby é reservada a uso pessoal e não comercial. Mantenha o bloqueio 
 
 Para Preview autorizado, configure a proteção em **Settings → Deployment Protection**, confira a restrição em janela anônima e vincule apenas variáveis de desenvolvimento ao ambiente. Em **Build and Deployment**, confira o preset Next.js e Node.js 24. Depois de obter uma origem HTTPS estável e protegida, ajuste `MCOSTA_AUTH_ORIGIN` e o callback do Supabase de desenvolvimento. [Proteção de Preview](https://vercel.com/docs/deployment-protection)
 
-Cloudflare Workers Free pode ser avaliado como alternativa. Antes de considerá-lo homologado, execute em isolamento o adaptador escolhido e valide Next.js App Router, rota estática, Proxy, SSR, RSC, Server Actions, origem e cookies do Auth, CSP com nonce, APIs `node:crypto`, conexão ao Supabase, isolamento e limites. A origem confiável do cliente, o cache privado, `noindex` e HSTS exigem verificação no novo runtime. Confira quotas e comportamento quando o plano gratuito exceder limites. Migração, cadastro de domínio e deploy exigem autorização própria. [Next.js em Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/) · [Compatibilidade de criptografia](https://developers.cloudflare.com/workers/runtime-apis/nodejs/crypto/) · [Limites dos Workers](https://developers.cloudflare.com/workers/platform/limits/)
+O responsável decidiu manter a Vercel, adiar a avaliação do Cloudflare e dispensar planos pagos nesta etapa. A homologação usa Next.js no computador do responsável e `mcostatech-dev` no Supabase. A publicação comercial depende de hospedagem compatível e autorização própria.
 
 ## Analytics, Search Console e avaliações
 

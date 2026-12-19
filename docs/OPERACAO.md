@@ -14,6 +14,8 @@ O cliente informa o PIN na tela de acompanhamento. A sessão comum expira em 30 
 
 A MCosta Tech atende em endereço fixo e em domicílio como prestador pessoa física. Em **Configurações operacionais → Identificação do prestador**, o responsável preenche nome civil, CPF e endereço físico diretamente no painel autenticado. O sistema inclui essa identificação somente na versão dos termos expressamente liberada para contratação. A minuta de privacidade continua sem data de vigência.
 
+Para liberar a emissão de orçamentos, acesse **Configurações operacionais → Termos de serviço** após completar a identificação. Informe o texto aprovado, marque **Texto e identificação aprovados expressamente pela MCosta Tech** e clique em **Publicar versão**. Em seguida, volte à ordem em uma etapa que permita orçamento. Cada nova versão mantém o PIN da OS e exige registro do recebimento para iniciar o prazo de decisão.
+
 Confira os dados que precisam constar da oferta e dos meios de contato, a apresentação das condições, a guarda de uma cópia do contrato e o fluxo de confirmação de solicitações. A revisão jurídica deve cobrir a identificação, as informações de contratação eletrônica, o direito de arrependimento e a proporcionalidade da taxa em relação ao custo de guarda. [CDC, arts. 26, 40 e 49](https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm) · [Decreto 7.962/2013](https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm)
 
 ## Configuração e orçamento
