@@ -18,6 +18,7 @@ const whatsappMessages = {
   backup: "Olá! Gostaria de conversar sobre backup e transferência de dados.",
   instalacao: "Olá! Preciso de ajuda com instalação e configuração.",
   empresa: "Olá! Tenho um pequeno negócio e preciso de suporte de tecnologia.",
+  rastreamento: "Olá! Estou tentando acompanhar minha ordem de serviço pelo site da MCosta Tech e preciso de ajuda.",
 };
 
 export type ContactTopic = keyof typeof whatsappMessages;
@@ -38,6 +39,7 @@ export const whatsappAvailable = whatsappUrl(contact.whatsapp, "geral") !== null
 export const contactLinks = {
   whatsapp: whatsappLink(),
   whatsappBusiness: whatsappLink("empresa"),
+  whatsappTracking: { href: whatsappUrl(contact.whatsapp, "rastreamento") ?? "/#contato", rel: "noreferrer" },
   instagram: { href: `https://instagram.com/${contact.instagram}`, "data-event": "click_instagram" },
   googleBusiness: { href: contact.googleBusinessUrl },
   googleReviews: { href: contact.googleBusinessUrl, "data-event": "click_google_reviews" },

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { contactLinks } from "../../lib/contact";
 import { SiteLogo } from "../site-logo";
@@ -17,10 +16,10 @@ export function AccessShell({ children, individual = false }: { children: ReactN
         <p className="access-safety">Use a opção de lembrar somente em um dispositivo de confiança.</p>
       </section>
       <footer className="access-footer">
-        <a className="text-link" href={contactLinks.whatsapp.href}>Precisa de ajuda? Fale pelo WhatsApp</a>
-        <Link className="text-link" href={individual ? "/rastreamento" : "/"}>
+        <a className="text-link" {...contactLinks.whatsappTracking}>Precisa de ajuda? Fale pelo WhatsApp</a>
+        <a className="text-link" href={individual ? "/rastreamento" : "/"}>
           {individual ? "Usar a consulta manual" : "Voltar ao site"}
-        </Link>
+        </a>
       </footer>
     </main>
   );
