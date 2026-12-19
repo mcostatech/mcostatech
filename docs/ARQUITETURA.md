@@ -1,34 +1,36 @@
-# Arquitetura e regras operacionais
+# Arquitetura da MCosta Tech
 
-## Limites da aplicação
+Aplicação Next.js 16 com App Router, TypeScript, React e CSS. Use Node.js 24 e npm. Componentes de servidor são o padrão. Interações de tema, formulários e captura do fragmento usam componentes cliente. A fonte Space Grotesk é servida localmente.
 
-- A landing page é pré-renderizada e independente do Supabase, da sessão e do GA4.
-- O painel usa cookies SSR do Supabase Auth. Cada leitura e mutação valida a identidade e o perfil ativo. O PostgreSQL repete a autorização com RLS ou com verificações dentro das funções privilegiadas.
-- O rastreamento verifica via POST o código e seis dígitos do CPF ou WhatsApp da ordem. A prévia e a consulta usam a mesma projeção de dados autorizados. A aprovação no portal exige uma credencial separada, associada à versão do orçamento e aos termos publicados.
+| Área | Responsabilidade |
+| --- | --- |
+| `src/app` | Rotas, Server Actions, metadados e respostas do App Router. |
+| `src/components` | Layout institucional, elementos compartilhados, painel e portal. |
+| `src/lib` e `src/types` | Regras de domínio, validação e tipos das tabelas e RPCs. Clientes Supabase e credenciais ficam em `src/lib/supabase`. |
+| `src/styles` | Tokens, temas, responsividade e impressão A4. |
+| `public/assets` | Logotipos, favicon e imagem social destinados ao público. |
+| `supabase/migrations` | Esquema versionado, funções, concessões, RLS, sessões e evolução dos dados. |
+| `tests`, `supabase/tests` e `.github/workflows` | Regras, regressões no navegador, validação SQL hospedada e CI. |
 
-## Dados e permissões
+## Rotas e fluxos
 
-| Recurso | Visitante | Usuário sem perfil ativo | Administrador ativo |
-| --- | --- | --- | --- |
-| Perfis, clientes, equipamentos, ordens e orçamento | Bloqueado | Bloqueado | Leitura e operações autorizadas |
-| Aprovações e histórico | Bloqueado | Bloqueado | Leitura e inclusão pelas operações do fluxo |
-| Perfil administrativo | Bloqueado | Sem atribuição de privilégios | Provisionamento por operador Supabase |
-| Credenciais e limitação de rastreamento | RPCs restritas à sessão da ordem | Bloqueado | Compartilhamento e bloqueio por operação restrita |
+- `/` é pré-renderizada e funciona sem Supabase ou Analytics. O mapa do site inclui apenas a landing. `/privacidade` contém a minuta até a liberação do documento definitivo.
+- `/admin` e subrotas exigem sessão do Supabase Auth e perfil ativo. `/admin/login`, `/admin/recuperar`, `/admin/redefinir-senha` e `/admin/autenticacao/retorno` compõem o acesso administrativo. O proxy renova cookies e aplica CSP em rotas privadas. As ações e o banco validam as permissões internamente.
+- `/rastreamento` oferece consulta manual. `/rastreamento/acesso` lê o código do fragmento e o retira da barra antes do POST. `/rastreamento/ordem` usa a sessão restrita à ordem e a projeção de campos autorizados. A prévia administrativa reaproveita a projeção. As credenciais e anotações internas ficam fora da impressão A4.
+- O fluxo de atendimento vai de recebimento, diagnóstico, orçamento e aprovação até manutenção, testes, retirada e entrega. Recusa, cancelamento e espera por peças são caminhos registrados. O orçamento usa itens e centavos inteiros, referências imutáveis de versão e termos, validade a partir de recebimento documentado e decisões auditadas. [Procedimentos operacionais](OPERACAO.md)
 
-As ordens usam identificadores internos e numeração administrativa gerada por sequência. O vínculo equipamento/cliente é validado por chave estrangeira composta. Orçamentos usam centavos inteiros, itens imutáveis por versão e decisão administrativa referenciada à versão exata. Aprovações e transições geram eventos. As tabelas não oferecem exclusão pelas credenciais da aplicação.
+## Dados e migrations
 
-O fluxo principal é Recebido → Em diagnóstico → Aguardando aprovação → Orçamento aprovado → Em manutenção → Em testes finais → Pronto para retirada → Entregue. Em manutenção pode aguardar peças. Um orçamento pode ser recusado e uma ordem pode ser cancelada enquanto aberta. A nova versão de um orçamento em andamento retorna a ordem à fila de aprovação. A decisão e a mudança de status ocorrem na mesma transação.
+Clientes e equipamentos se relacionam pelo proprietário, com chave estrangeira composta na ordem para validar esse vínculo. Somente administradores ativos leem dados operacionais por RLS. Os termos publicados e as decisões preservam a versão aplicável. Eventos, solicitações e estados de retirada ficam vinculados à ordem. O backup de arquivos do equipamento registra apenas metadados operacionais.
 
-## Rastreamento
+| Versões | Evolução |
+| --- | --- |
+| 001–006 | Identidade administrativa, tabelas de operação, fluxo de ordem e orçamento, calendário, credenciais de consulta e decisão, grants restritos. |
+| 007–009 | Abertura idempotente, preservação de códigos permanentes, busca de clientes e primeira verificação com sessão restrita. |
+| 010–012 | Configuração comercial, recebimento do orçamento, guarda, retirada, solicitações, garantia, inventário de backup dos arquivos e correção da emissão. |
+| 013 | RLS nas tabelas privadas que já tinham grants diretos revogados. |
+| 014 | Abertura transacional com PIN, verificador vinculado à credencial, expiração de 30 minutos ou 24 horas, revogação por versão e desativação da verificação cadastral. |
 
-O código permanente usa 144 bits aleatórios em hexadecimal. O banco guarda seu hash para busca e uma cópia cifrada com AES-256-GCM para compartilhar o mesmo valor. No link, o código fica no fragmento, retirado pelo navegador antes do POST. A sessão verificada é armazenada como hash, dura 30 minutos ou até 30 dias por escolha do cliente e é vinculada à credencial da ordem. A revogação bloqueia as sessões já emitidas. A chave técnica da aplicação é provisionada como hash no esquema privado. A chave publicável do Supabase continua sujeita a RLS.
+Emissão, decisão e operações sensíveis passam por RPCs com permissões explícitas. O código permanente usa digest para consulta e cópia cifrada para compartilhar o mesmo link. O PIN só possui verificador vinculado. A rotação do PIN troca a versão usada por todas as sessões da ordem. A decisão do orçamento usa credencial própria e versão exata. [Segurança e privacidade](SEGURANCA.md)
 
-A aprovação direta exige sessão de consulta e credencial de decisão também gerada com 144 bits, rotacionável e com validade de 24 horas. A ordem é bloqueada na transação para serializar decisões e revisões. Somente a versão vigente pode receber uma decisão, e os termos aplicáveis são imutáveis. Decisões do portal e decisões registradas pelo administrador têm origens distintas na auditoria.
-
-A limitação é persistida no PostgreSQL. A aplicação calcula um identificador não reversível para a origem da consulta. Em ambiente sem cabeçalho de rede confiável, usa um limite compartilhado. As respostas são privadas, sem cache, e usam a mesma mensagem para códigos inexistentes, expirados e revogados.
-
-## Critérios e decisões abertas
-
-O fluxo operacional requer testes de identidade, acesso negado, integridade dos vínculos, imutabilidade, transições, orçamento, consulta projetada e revogação. Os testes SQL de integração usam apenas o Supabase de desenvolvimento e dados fictícios. Auth, SMTP e PostgREST também devem ser verificados antes da publicação.
-
-O PostgreSQL calcula os prazos comerciais a partir do recebimento do orçamento, da comunicação de retirada ou da devolução efetiva, conforme a operação. As políticas de guarda são versionadas e exigem confirmação prévia na ordem. O portal recebe solicitações autenticadas pela própria sessão da ordem e o painel registra as providências. A configuração, a aprovação da minuta e as decisões de publicação estão descritas em [condições comerciais](CONDICOES-COMERCIAIS.md).
+Mantenha migrations já aplicadas e crie versões incrementais. Teste integração em desenvolvimento, com dados fictícios. Preserve os assets referenciados por CSS, SEO, favicon, fonte e metadados. [Guia de testes](TESTES.md)

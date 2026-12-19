@@ -1,6 +1,14 @@
-# Condições comerciais e operação da v2.0
+# Operação da MCosta Tech
 
-Implementação funcional em revisão. Aprovação visual pendente pelo responsável. Pull Request mantido em rascunho. Merge e publicação bloqueados até autorização expressa.
+O responsável aprovou a interface, os fluxos e as condições comerciais. A vigência dos documentos definitivos depende do preenchimento da identificação e da revisão indicada no [roteiro de publicação](PUBLICACAO.md).
+
+## Abertura e acompanhamento
+
+Em **Ordens → Nova ordem**, selecione ou cadastre cliente e equipamento, registre o recebimento e revise a ficha. A confirmação mostra o PIN da ordem. Use **Copiar PIN** nesse momento e entregue-o separadamente do link, por canal autorizado. O painel mantém o cadastro manual das especificações técnicas.
+
+Em **Acompanhamento do cliente**, use **Mostrar código e link** para reenviar o link permanente. A mensagem preparada orienta a informar o PIN recebido separadamente. A reemissão em **Gerar PIN de acesso** ou **Redefinir PIN de acesso** encerra as sessões da ordem e mantém o link. O PIN anterior é substituído. A ação fica registrada no histórico sem o valor do PIN. Ordens antigas precisam receber um PIN antes que o cliente retome a consulta. Use o botão de bloqueio em incidentes que exijam desativar o link.
+
+O cliente informa o PIN na tela de acompanhamento. A sessão comum expira em 30 minutos, com opção explícita de até 24 horas no dispositivo lembrado. **Encerrar consulta** revoga a sessão atual. A credencial de decisão continua separada do PIN. Na prévia e no portal, a impressão A4 inclui somente dados liberados ao cliente.
 
 ## Antes de ofertar ou contratar
 

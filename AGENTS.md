@@ -26,8 +26,8 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Use o Supabase e a Vercel como infraestrutura hospedada. Execute integrações de banco somente no `mcostatech-dev` (`tjbzqqouyacoumukqdzl`). Preserve as suítes existentes. Evite executar as suítes com banco local, instalar PostgreSQL, configurar Supabase local, executar `supabase start` ou iniciar Docker.
 - Execute `npm run lint`, `npm run typecheck`, `node --test tests/rules.test.mjs` e `npm run build` para verificações locais sem banco. Consulte `docs/TESTES.md` para a validação integrada.
 - Confirme o destino, consulte o histórico e simule as migrations pela Supabase CLI antes de solicitar autorização para aplicá-las. Mantenha `MCOSTA_GATEWAY_SECRET` no servidor e registre somente o hash no banco. Use variáveis separadas para Preview e produção.
-- Preserve a verificação de seis dígitos no servidor, a sessão restrita à ordem e a credencial separada de decisão. Mantenha `MCOSTA_TRACKING_ENCRYPTION_KEY` no servidor. Mudanças no armazenamento recuperável precisam considerar códigos já emitidos.
+- Valide o PIN de oito dígitos no servidor. Preserve a sessão restrita à ordem e a credencial separada de decisão. Mantenha `MCOSTA_TRACKING_PIN_SECRET` e `MCOSTA_TRACKING_ENCRYPTION_KEY` no servidor. Redefinir o PIN revoga as sessões da OS e preserva o link.
 - Mantenha as especificações técnicas no cadastro manual, com os dados já gravados e o controle de exibição na OS. A busca automática foi cancelada, incluindo catálogos automáticos, APIs de fabricantes, Open Icecat e preenchimento por IA.
 - Mantenha o Preview protegido e use sua origem HTTPS real para o Supabase Auth. Restrinja as variáveis de desenvolvimento ao Preview da branch de trabalho.
-- Consulte `docs/PROGRESSO.md` e atualize as evidências ao terminar uma etapa.
+- Consulte `docs/TESTES.md` e atualize as evidências ao terminar uma etapa.
 - Confirme configurações externas por etapa. Commit, push, merge e publicação exigem autorização específica.

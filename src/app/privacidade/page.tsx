@@ -11,7 +11,7 @@ export default function PrivacyPage() {
   return (
     <main className="container section legal-copy">
       <h1>Privacidade</h1>
-      <p>Minuta 0.2 · revista em 19 de dezembro de 2026. Vigência a confirmar após aprovação.</p>
+      <p>Minuta 0.3 · vigência a confirmar após o preenchimento da identificação do responsável.</p>
       <h2>Responsável pelo tratamento</h2>
       <p>A MCosta Tech presta serviços de informática por meio de pessoa física. O canal de privacidade é{" "}
         <a className="text-link" {...contactLinks.email}>{contact.email}</a>.
@@ -24,8 +24,8 @@ export default function PrivacyPage() {
         atender garantias, proteger acessos, cumprir obrigações e exercer direitos. A base legal depende da finalidade, como procedimentos
         preliminares solicitados pelo titular, execução contratual, obrigação legal ou consentimento quando aplicável.</p>
       <h2>Ordens de serviço e acompanhamento</h2>
-      <p>O portal usa um código individual, verificação de informações cadastrais e sessão temporária restrita à ordem.
-        Guarde os links e códigos recebidos. As decisões sobre orçamentos preservam versão, valor, resultado, data e origem.</p>
+      <p>O portal usa um link individual e um PIN de oito dígitos da ordem. A sessão dura até 30 minutos, ou até 24 horas se você escolher lembrar o dispositivo.
+        Guarde o link e o PIN separadamente. As decisões sobre orçamentos usam credencial própria e preservam versão, valor, resultado, data e origem.</p>
       <h2>Arquivos e backups do equipamento</h2>
       <p>O acesso a arquivos fica limitado ao atendimento técnico autorizado. Quando tecnicamente possível, os arquivos necessários
         são copiados antes de procedimentos com risco de perda. As cópias ficam sob acesso restrito por 30 dias após a entrega

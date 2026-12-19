@@ -23,11 +23,13 @@ Este procedimento se aplica ao `mcostatech-prod`. O `mcostatech-dev` continua re
 
 | Item | Como recuperar |
 | --- | --- |
-| Esquema operacional e histórico | Preserve os arquivos 001 a 009, o commit correspondente, a tabela `supabase_migrations.schema_migrations` e o inventário de extensões. Confira `pgcrypto` no esquema `extensions`. |
+| Esquema operacional e histórico | Preserve as migrations que constam no histórico do destino, o commit correspondente, a tabela `supabase_migrations.schema_migrations` e o inventário de extensões. Confira `pgcrypto` no esquema `extensions`. |
 | Permissões e papéis | O arquivo contém grants para os papéis usados pelos objetos. No destino, prepare os papéis gerenciados do Supabase e revise os grants padrão. Para papéis personalizados existentes, use a exportação específica da CLI e revise as atribuições antes de restaurar. |
 | Auth e administração | Preserve usuários, identidades e UUIDs de `auth.users` para manter o vínculo com `public.administrators`. Em um novo Supabase, siga o procedimento oficial para os dados do Auth compatíveis com a versão do destino. Planeje nova autenticação e a revogação de sessões antigas. [Migração de usuários do Auth](https://supabase.com/kb/troubleshooting/migrating-auth-users-between-projects) |
-| Chaves e configuração | Preserve no cofre `MCOSTA_TRACKING_ENCRYPTION_KEY` e `MCOSTA_GATEWAY_SECRET` do ambiente. A exportação guarda os códigos cifrados e o hash do gateway. O painel precisa da mesma chave de rastreamento para recuperar os códigos existentes. |
-| Infraestrutura | Preserve a lista de variáveis de hospedagem, referências dos projetos, origem de Auth, URLs de retorno, política de cadastro, limites e parâmetros SMTP. Configure chaves de API, SMTP e credenciais do destino pelos painéis apropriados. Objetos do Storage, configurações dos serviços gerenciados e segredos do Vault exigem procedimentos próprios quando usados. Consulte [publicação](PUBLICACAO.md) e [configuração externa](CONFIGURACAO-EXTERNA.md). |
+| Chaves e configuração | Preserve no cofre `MCOSTA_TRACKING_ENCRYPTION_KEY`, `MCOSTA_GATEWAY_SECRET` e `MCOSTA_TRACKING_PIN_SECRET` do ambiente. O arquivo guarda códigos cifrados e verificadores, que dependem dos segredos correspondentes. |
+| Infraestrutura | Preserve a lista de variáveis de hospedagem, referências dos projetos, origem de Auth, URLs de retorno, política de cadastro, limites e parâmetros SMTP. Configure chaves de API, SMTP e credenciais do destino pelos painéis apropriados. Objetos do Storage e segredos do Vault exigem procedimentos próprios quando usados. [Publicação](PUBLICACAO.md) |
+
+As cópias de arquivos de equipamentos seguem o [procedimento de atendimento](OPERACAO.md#backup-de-arquivos-do-equipamento). O prazo de 30 dias após a entrega aplica-se a esses arquivos.
 
 ## Teste de recuperação
 

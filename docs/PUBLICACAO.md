@@ -1,81 +1,47 @@
-# Publicação da MCosta Tech v2.0
+# Configuração e publicação
 
-O repositório de revisão é `mcostatech/mcostatech`. A branch `feature/migracao-nextjs` é origem do PR rascunho, com `main` como destino. O domínio canônico é `https://mcostatech.com.br/`, e o ambiente de teste integrado usa apenas o Supabase `mcostatech-dev`. O ambiente de produção precisa de autorização própria. A Vercel Hobby é reservada a uso pessoal e não comercial. [Regras de uso da Vercel](https://vercel.com/docs/limits/fair-use-guidelines)
+A versão 2.0 está na branch `feature/migracao-nextjs`, com destino `main` pelo PR #2. A aprovação visual e das condições comerciais foi concedida. O PR permanece em rascunho até a conferência final e as autorizações de produção e deploy.
 
-## Antes de liberar
+## Ambientes e variáveis
 
-- Confirme um plano de hospedagem compatível com uso comercial, confirme o branch de produção e controle deploys automáticos antes de push, abertura de PR e merge. [Integração Git e deploy automático](https://vercel.com/docs/project-configuration/git-configuration)
-- Aprove a política de privacidade e a versão dos termos comerciais depois de preencher a identificação em canal privado. Reveja as [condições comerciais aprovadas](CONDICOES-COMERCIAIS.md), a proporcionalidade da taxa de guarda, os feriados efetivos e as práticas de privacidade antes de autorizar uso em produção.
-- Obtenha a aprovação visual do responsável pelo [roteiro de revisão](AUDITORIA-VISUAL.md). Mantenha o PR em rascunho até a autorização expressa de merge e publicação.
-- A decisão sobre a proteção definitiva do portal está pendente. O responsável manteve, para desenvolvimento, o link e os dados cadastrais parciais, com sessão lembrada opcional de até 30 dias. Antes da publicação, decida o fator de acesso e o prazo proporcional aos dados exibidos. A aprovação do orçamento usa sua própria credencial. [Auditoria e configuração](AUDITORIA-SEGURANCA-LGPD.md)
-- Confirme o resultado da integração real, SMTP, tempos de sessão e estratégia de restauração. Verifique os checks do PR, a lista de migrations e a ausência de segredos nos commits.
+Use Node.js 24, `npm ci` e `npm run build`. Use `mcostatech-dev` em teste local ou Preview protegido e `mcostatech-prod` somente em produção. Em cada projeto Supabase, abra **Connect** para a URL e **Settings → API Keys** para a chave publicável. No ambiente local, configure `.env.local` ignorado pelo Git. O arquivo `.env.example` mostra os nomes e formatos.
 
-## Variáveis de ambiente
-
-| Variável | Finalidade e obrigatoriedade | Origem e ambiente | Sensibilidade e configuração |
-| --- | --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | Necessária para painel e portal | **Connect** no Supabase correspondente | Pública, configure por ambiente |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Necessária para chamadas ao Supabase sob RLS | **Settings → API Keys**, chave publicável do mesmo projeto | Pública, configure por ambiente |
-| `MCOSTA_AUTH_ORIGIN` | Necessária para direcionar corretamente a recuperação de acesso | Origem HTTPS real de produção ou Preview protegido. Em desenvolvimento local, a origem autorizada | Pública, configure por ambiente |
-| `MCOSTA_GATEWAY_SECRET` | Necessária para a autenticação técnica das RPCs | 32 bytes aleatórios em 64 caracteres hexadecimais minúsculos | Secreta, configure somente no servidor e registre o hash no banco correspondente |
-| `MCOSTA_TRACKING_ENCRYPTION_KEY` | Necessária para abrir novas ordens e recuperar códigos permanentes | 32 bytes aleatórios independentes, no mesmo formato. Mantenha em cofre | Secreta, configure como **Sensitive** por ambiente |
-| `NEXT_PUBLIC_GA_MEASUREMENT_ID` | Medição opcional após consentimento na landing | ID do fluxo web GA4 da empresa | Pública, configure após validação do fluxo e desative a medição otimizada |
-| `VERCEL`, `VERCEL_ENV` | Origem confiável para rate limiting e cabeçalhos por ambiente | Configuradas pelo runtime da Vercel | Automáticas, habilite variáveis de sistema |
-| `NODE_ENV` | Define o comportamento do runtime, inclusive cookies `Secure` no build otimizado | Next.js | Automática |
-
-A landing é pré-renderizada e independe dessas credenciais. Separe projetos, chaves, callbacks e fluxos de medição. A chave de criptografia deve acompanhar o plano de recuperação junto ao backup do banco. [Variáveis de ambiente da Vercel](https://vercel.com/docs/environment-variables)
-
-A cópia de trabalho `.env.production.settings` contém a URL e a chave publicável de produção, a origem de Auth, o ID oficial de GA4 e o segredo do gateway. O arquivo é ignorado pelo Git, tem acesso restrito no Windows e fica fora do carregamento automático do Next.js. Os testes locais continuam usando desenvolvimento.
-
-Na Vercel, confira em **MCosta Tech → Settings → Environment Variables → Production** o estado de cada variável.
-
-| Variável | Estado em Production |
+| Variável | Configuração |
 | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Par confirmado para `mcostatech-prod`. Cadastro na Vercel informado como parcial pelo responsável e ainda sujeito a conferência nesse painel. |
-| `MCOSTA_AUTH_ORIGIN` | Origem esperada `https://mcostatech.com.br`. Configuração de Auth do Supabase conferida. Variável preparada localmente e sujeita a conferência na Vercel. |
-| `MCOSTA_GATEWAY_SECRET` | Gerado, guardado localmente e com hash verificado no Supabase. Falta confirmar cadastro como **Sensitive** na Vercel. |
-| `MCOSTA_TRACKING_ENCRYPTION_KEY` | Cadastro na Vercel confirmado pelo responsável. O formato, a separação da chave de desenvolvimento e a cópia em cofre dependem de confirmação do responsável, sem compartilhar o valor. Preserve a chave existente. |
-| `NEXT_PUBLIC_GA_MEASUREMENT_ID` | ID oficial preparado localmente. Cadastre no fluxo correspondente à produção e valide após autorização, conforme [configuração do GA4](CONFIGURACAO-EXTERNA.md#ga4). |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Use o par da mesma instância do Supabase. A chave publicável continua sujeita a RLS. |
+| `MCOSTA_AUTH_ORIGIN` | Origem aprovada do ambiente, sem caminho. Em produção, `https://mcostatech.com.br`. |
+| `MCOSTA_GATEWAY_SECRET` | Segredo exclusivo do servidor. Preserve o valor ativo e confira se seu hash corresponde ao estado do banco. |
+| `MCOSTA_TRACKING_ENCRYPTION_KEY` | Chave exclusiva do servidor. Preserve a chave que protege os códigos existentes e mantenha uma cópia em cofre. |
+| `MCOSTA_TRACKING_PIN_SECRET` | 32 bytes aleatórios em 64 caracteres hexadecimais minúsculos. Use valores independentes em desenvolvimento e produção. Use o mesmo valor nos servidores autorizados de cada ambiente. O PIN exige esse segredo para verificação. |
+| `NEXT_PUBLIC_GA_MEASUREMENT_ID` | Fluxo público opcional. O ID de produção informado é `G-M3QCZDHVZZ`. |
+| Variáveis do runtime | Na Vercel, habilite as variáveis de sistema. A aplicação usa `VERCEL` para reconhecer o cabeçalho de origem e `VERCEL_ENV` para noindex de Preview e HSTS em produção. |
 
-Salve as variáveis para a próxima publicação autorizada. Cada alteração só se aplica a novos deployments. [Variáveis de ambiente da Vercel](https://vercel.com/docs/environment-variables)
+Para gerar o segredo de PIN, crie no gerenciador de senhas uma entrada exclusiva para cada ambiente e gere 32 bytes aleatórios em hexadecimal, por meio de um gerador criptográfico instalado e autorizado. No Node.js 24, um operador pode encaminhar `randomBytes(32).toString('hex')` diretamente ao recurso privado do gerenciador. Evite histórico de terminal, logs, chat e arquivos públicos. No painel aprovado da hospedagem, abra as variáveis daquele ambiente. Na Vercel, use **Project → Settings → Environment Variables**, nome `MCOSTA_TRACKING_PIN_SECRET`, escopo correspondente e opção **Sensitive**. Confirme apenas que o nome e o escopo estão corretos. O valor do PIN e seu segredo ficam fora do Git e das rotas públicas. Guarde o segredo separadamente da [cópia lógica](BACKUP-E-RECUPERACAO.md).
 
-## Supabase de produção
+## Supabase, Auth e SMTP
 
-As migrations 001 a 009 estão aplicadas e conferidas em `mcostatech-prod`. O usuário de Auth indicado está vinculado a um perfil ativo, o cadastro público está desabilitado e o hash do gateway está registrado. O segredo correspondente está na cópia de trabalho local com permissões restritas. Cadastre `MCOSTA_GATEWAY_SECRET` em **Settings → Environment Variables → Production**, como **Sensitive**, e guarde uma cópia em cofre. A configuração de SMTP está presente. A entrega do e-mail de recuperação precisa ser testada em origem autorizada. As etapas abaixo também servem para a preparação de um novo destino. Consulte [as evidências de provisionamento](PROGRESSO.md#provisionamento-do-auth-e-do-gateway-em-produção).
+1. Abra o [painel Supabase](https://supabase.com/dashboard), selecione o projeto pelo nome e confira região, plano e histórico com o identificador daquela instância. Para uma primeira configuração, crie um usuário com e-mail confirmado em **Authentication → Users → Add user** e vincule seu UUID a `public.administrators` ativo por operador autorizado. Preserve o administrador já provisionado.
+2. Em **Authentication → URL Configuration**, use a origem HTTPS aprovada e adicione exatamente o caminho `/admin/autenticacao/retorno` a **Redirect URLs**. Para desenvolvimento local, use apenas uma origem previamente aprovada. Em **Authentication → Sign In / Providers**, confira o provedor de e-mail e mantenha cadastro público e login anônimo desabilitados. [URLs do Auth](https://supabase.com/docs/guides/auth/redirect-urls)
+3. Em **Authentication → Emails → SMTP Settings**, confira o remetente e o SMTP já configurados. No [painel Resend](https://resend.com/domains), abra o domínio de envio e confirme **Verified**. Compare os registros DNS existentes. Teste a entrega em uma origem autorizada com a conta controlada pelo responsável. Abra a mensagem no mesmo navegador, confira o callback, redefina a senha e valide o login novamente. Teste expiração com um link de teste sem divulgar seu conteúdo. [SMTP do Supabase](https://supabase.com/docs/guides/auth/auth-smtp)
+4. Em hospedagem, confira especialmente `MCOSTA_GATEWAY_SECRET`. Compare o hash do segredo daquele servidor com o valor registrado pela operação autorizada, sem expor nenhum dos valores. Preserve as chaves vigentes. Defina a identificação do prestador em **Admin → Configurações → Identificação do prestador**. A vigência, os prazos de retenção por finalidade e a identificação do controlador da política dependem de revisão antes de publicar os documentos. [Proteção de dados](SEGURANCA.md)
 
-O fluxo comercial exige 010 a 012. A 013 acrescenta RLS às tabelas privadas remanescentes. Para uma liberação futura, confirme o histórico do destino com referência explícita, simule as versões pendentes, confira um backup atualizado e obtenha autorização para o banco e a versão da aplicação. A emissão e a publicação de termos mudam de RPC. Para rollback, mantenha uma versão de aplicação compatível com as novas RPCs e use migration corretiva quando precisar alterar o esquema.
+## Hospedagem e Preview
 
-1. Com autorização, confirme o projeto separado indicado pelo responsável e revise cotas, região, recuperação e plano. Aponte a Supabase CLI explicitamente para o ID de produção e compare nome, referência e histórico.
-2. Compare as migrations 001 a 009 com o destino. Simule `npx supabase@3.7.0 db push --remote=<ID_PRODUCAO> --dry-run --skip-vault`, revise a saída e aguarde autorização antes de aplicar. Os arquivos em `supabase/tests/` se destinam ao desenvolvimento e ficam fora da aplicação. [Referência da Supabase CLI](https://supabase.com/docs/reference/cli/introduction)
-3. Ao preparar um projeto novo, gere as duas credenciais técnicas independentemente com um gerador criptográfico em ambiente controlado. Reutilize a credencial daquele ambiente quando já existir e preserve a chave de rastreamento usada por ordens existentes. Guarde os valores no cofre e transfira-os diretamente para as variáveis protegidas. Calcule o SHA-256 do texto UTF-8 de `MCOSTA_GATEWAY_SECRET` para cadastrar no banco de destino.
+A Vercel Hobby é reservada a uso pessoal e não comercial. Mantenha o bloqueio automático até haver um destino comercialmente compatível. Na Vercel, o plano é exibido no seletor do time. Em **Settings → Git** e **Settings → Environments → Production**, confira a ligação do repositório e a branch de produção. Antes de um push de trabalho, confirme o cancelamento do último build da branch e preserve a regra. [Termos de uso da Vercel](https://vercel.com/docs/limits/fair-use-guidelines)
 
-   ```sh
-   node --input-type=module -e "import { createHash } from 'node:crypto'; const s = process.env.MCOSTA_GATEWAY_SECRET; if (!/^[a-f0-9]{64}$/.test(s ?? '')) process.exit(1); console.log(createHash('sha256').update(s, 'utf8').digest('hex'));"
-   ```
+Para Preview autorizado, configure a proteção em **Settings → Deployment Protection**, confira a restrição em janela anônima e vincule apenas variáveis de desenvolvimento ao ambiente. Em **Build and Deployment**, confira o preset Next.js e Node.js 24. Depois de obter uma origem HTTPS estável e protegida, ajuste `MCOSTA_AUTH_ORIGIN` e o callback do Supabase de desenvolvimento. [Proteção de Preview](https://vercel.com/docs/deployment-protection)
 
-   ```sql
-   insert into private.tracking_gateway (secret_digest)
-   values (decode('<HASH_SHA256_HEX>', 'hex'))
-   on conflict (id) do nothing;
-   ```
+Cloudflare Workers Free pode ser avaliado como alternativa. Antes de considerá-lo homologado, execute em isolamento o adaptador escolhido e valide Next.js App Router, rota estática, Proxy, SSR, RSC, Server Actions, origem e cookies do Auth, CSP com nonce, APIs `node:crypto`, conexão ao Supabase, isolamento e limites. A origem confiável do cliente, o cache privado, `noindex` e HSTS exigem verificação no novo runtime. Confira quotas e comportamento quando o plano gratuito exceder limites. Migração, cadastro de domínio e deploy exigem autorização própria. [Next.js em Workers](https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/) · [Compatibilidade de criptografia](https://developers.cloudflare.com/workers/runtime-apis/nodejs/crypto/) · [Limites dos Workers](https://developers.cloudflare.com/workers/platform/limits/)
 
-   Se houver um hash diferente, interrompa o provisionamento e investigue a qual ambiente pertence antes de solicitar uma rotação.
+## Analytics, Search Console e avaliações
 
-4. Em **Authentication → URL Configuration**, configure a origem HTTPS real e autorize exatamente `/admin/autenticacao/retorno` nessa origem. Desative cadastro público e login anônimo. Configure SMTP para o remetente da empresa, verifique a entrega e teste recuperação no mesmo navegador, com uma conta controlada. [URLs de retorno](https://supabase.com/docs/guides/auth/redirect-urls) · [SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
-5. Crie o primeiro usuário de Auth com e-mail verificado e senha única. Dentro do projeto correto, vincule o UUID em `public.administrators`. No ambiente final, valide autenticação, perfil ativo e logout. [Configuração externa do projeto](CONFIGURACAO-EXTERNA.md)
-6. Defina a frequência da cópia e siga o procedimento de [backup no plano Free](#backup-no-plano-free) em ambiente autorizado.
+- Em [GA4](https://analytics.google.com/), abra **Administrador → Fluxos de dados → Web**, escolha o fluxo existente e confira o ID, a retenção e a medição otimizada desligada. Confirme em **Tempo real** ou **DebugView** a medição da landing após consentimento, com URL canônica e sem parâmetros da sessão. Teste recusa e revogação. O código manda somente `page_view` e os eventos enumerados em `src/lib/analytics.ts`. [Medição otimizada](https://support.google.com/analytics/answer/9216061)
+- Em [Search Console](https://search.google.com/search-console), abra **Configurações → Verificação de propriedade** e confirme a propriedade de domínio existente. Preserve os registros DNS já cadastrados. Depois do deploy aprovado, use **Indexação → Sitemaps** para conferir `https://mcostatech.com.br/sitemap.xml`. Use **Inspeção de URL** para validar canonical e solicitar indexação quando pertinente. Confirme HTTPS, robots.txt e ausência de rotas privadas no sitemap. [Sitemaps](https://support.google.com/webmasters/answer/7451001)
+- As avaliações dependem de três depoimentos reais com autorização de republicação e atribuição. O link oficial permanece em Contato. Business Profile exige aprovação do projeto, quota, perfil verificado e OAuth. Places exige faturamento para produção e impõe atribuição e condições de cache. Qualquer integração futura deve preservar a pré-renderização, evitar requisição por visita e respeitar os termos do provedor. [Business Profile](https://developers.google.com/my-business/content/prereqs) · [Política do Places](https://developers.google.com/maps/documentation/places/web-service/policies)
 
-## Backup no plano Free
+## Checkpoint de liberação e retorno seguro
 
-Use o [procedimento de backup e recuperação](BACKUP-E-RECUPERACAO.md) para a exportação, o manifesto, a verificação de integridade, a preservação das chaves e o ensaio em ambiente isolado. O guia distingue leitura do arquivo, restauração do PostgreSQL e homologação completa do Supabase Auth e da aplicação.
-
-## Preview, merge e verificação
-
-1. Quando o plano e a publicação forem aprovados, configure o [Preview protegido](PREVIEW-VERCEL.md) no ambiente apropriado com credenciais de desenvolvimento. Confira Node.js 24, build por `npm run build` e apenas as variáveis daquele ambiente.
-2. Mantenha o PR em rascunho enquanto houver pendências. Após nova autorização, revise o diff e os checks, confirme o controle de deploy e execute o merge no GitHub conforme as regras de proteção da branch. Inicie a liberação apenas no ambiente aprovado.
-3. Verifique o HTTPS e o domínio existente. Teste landing, canonical, sitemap, imagem social, 404, noindex e cache de rotas privadas. Teste login, logout, recuperação e proteção de perfis.
-4. Confira abertura, consulta e decisão de orçamento com dados de homologação autorizados. Use o [roteiro integrado](TESTES.md). Verifique impressão e o comportamento do GA4 na landing. Mantenha a medição otimizada desativada e confira ausência de coleta em rotas privadas. Após a liberação, execute o [roteiro do Search Console](CONFIGURACAO-EXTERNA.md#google-search-console).
-
-## Recuperação e rollback
-
-Registre a versão atual da aplicação, o ID de deployment, as migrations, a origem de Auth e as variáveis de ambiente antes de liberar. Se a aplicação falhar, selecione um deployment anterior compatível com o esquema e aguarde autorização antes da promoção. Preserve as migrations e os dados. Para incompatibilidade de banco, prefira uma migration corretiva e preserve os controles de autorização. Antes de restaurar um backup, confirme perda de dados possível, valide a restauração em ambiente isolado e obtenha autorização específica.
+1. Confirme o commit exato, PR, CI, testes de PIN em `mcostatech-dev` e hospedagem compatível. Registre Auth, SMTP, variáveis, documentos definitivos e comportamento da publicação automática. Apresente a confirmação de backup e estratégia de rollback antes de solicitar autorização de produção.
+2. Leia o histórico com `npx supabase@3.7.0 migration list --remote=<REF>` e simule `npx supabase@3.7.0 db push --remote=<REF> --dry-run --skip-vault`. Revise cada arquivo pendente e a contagem agregada de ordens e sessões afetadas. As ordens antigas precisarão receber PIN pelo painel. Faça um [backup aprovado](BACKUP-E-RECUPERACAO.md) e verifique sua integridade antes das migrations remotas autorizadas. As suítes de `supabase/tests/` são exclusivas do desenvolvimento.
+3. Confirme a autorização separada do merge e deploy. Após publicação, valide o domínio e os fluxos críticos com uma ordem fictícia autorizada. Use o [roteiro de testes](TESTES.md) e registre a versão publicada.
+4. Se uma etapa falhar, suspenda a liberação. Prefira uma versão da aplicação compatível com as RPCs e o PIN do esquema aplicado. A versão anterior à 014 usa as RPCs antigas de abertura e verificação. Planeje manutenção das rotas operacionais ou uma correção incremental se for preciso recuar. Preserve as credenciais, o domínio, o histórico e as informações novas. Restauração sobre produção requer autorização independente e estratégia para os dados recebidos depois do backup.
