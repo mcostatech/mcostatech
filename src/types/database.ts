@@ -37,8 +37,12 @@ export type OrderOperations = {
 };
 
 type Timestamps = { created_at: string; updated_at: string };
-type Table<Row, Insert = never, Update = never> = {
-  Row: Row; Insert: Insert; Update: Update; Relationships: [];
+type CustomerRelationship<Name extends string> = [{
+  foreignKeyName: Name; columns: ["customer_id"]; referencedRelation: "customers"; referencedColumns: ["id"]; isOneToOne: false;
+}];
+
+type Table<Row, Insert = never, Update = never, Relationships = []> = {
+  Row: Row; Insert: Insert; Update: Update; Relationships: Relationships;
 };
 type Rpc<Args, Returns> = { Args: Args; Returns: Returns };
 
@@ -127,8 +131,8 @@ export type Database = {
     Tables: {
       administrators: Table<Timestamps & { id: string; name: string; active: boolean }>;
       customers: Table<Customer, CustomerInput, Partial<CustomerInput & { archived_at: string | null }>>;
-      equipment: Table<Equipment, EquipmentInput & { customer_id: string }, Partial<EquipmentInput>>;
-      service_orders: Table<Order>;
+      equipment: Table<Equipment, EquipmentInput & { customer_id: string }, Partial<EquipmentInput>, CustomerRelationship<"equipment_customer_id_fkey">>;
+      service_orders: Table<Order, never, never, CustomerRelationship<"service_orders_customer_id_fkey">>;
       quotes: Table<Quote>;
       quote_items: Table<QuoteItem>;
       quote_approvals: Table<Approval>;

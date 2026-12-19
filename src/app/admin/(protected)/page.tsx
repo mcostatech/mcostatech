@@ -3,7 +3,7 @@ import { requireAdmin } from "../../../lib/supabase/server";
 import { statusLabels, formatDate } from "../../../lib/orders";
 import type { OrderStatus } from "../../../types/database";
 import { AdminPageHeader } from "../../../components/admin/record-fields";
-import { AdminTable } from "../../../components/admin/list";
+import { AdminTable, CustomerCell, orderListColumns } from "../../../components/admin/list";
 import { UiIcon } from "../../../components/ui-icon";
 
 const indicators: OrderStatus[] = [
@@ -14,7 +14,7 @@ export default async function Dashboard() {
   const { db } = await requireAdmin();
   const [active, recent, ...counts] = await Promise.all([
     db.from("service_orders").select("id", { count: "exact", head: true }).not("status", "in", "(entregue,cancelado)"),
-    db.from("service_orders").select("id,order_number,status,received_at").order("received_at", { ascending: false }).limit(8),
+    db.from("service_orders").select(orderListColumns).order("received_at", { ascending: false }).limit(8),
     ...indicators.map((status) => db.from("service_orders").select("id", { count: "exact", head: true }).eq("status", status)),
   ]);
 
@@ -32,14 +32,17 @@ export default async function Dashboard() {
         </li>)}
       </ul>
       <section className="admin-panel">
-        <h2>Ordens recentes</h2>
-        {!recent.error && <AdminTable label="Ordens recentes" columns={["Ordem", "Status", "Recebimento"]} empty="Nenhuma ordem registrada."
+        <header className="admin-toolbar">
+          <h2>Ordens recentes</h2>
+          <Link className="btn btn--primary btn--sm" href="/admin/ordens">Ver todas as ordens</Link>
+        </header>
+        {!recent.error && <AdminTable label="Ordens recentes" columns={["Ordem", "Cliente", "Status", "Recebimento"]} empty="Nenhuma ordem registrada."
           rows={(recent.data ?? []).map((order) => ({ id: order.id, cells: [
             <Link className="text-link" href={"/admin/ordens/" + order.id}>{order.order_number}</Link>,
+            <CustomerCell customer={order.customer} />,
             <span className="status-tag" data-status={order.status}>{statusLabels[order.status]}</span>,
             formatDate(order.received_at),
           ] }))} />}
-        <Link className="text-link" href="/admin/ordens">Ver todas as ordens</Link>
       </section>
     </>
   );

@@ -9,7 +9,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const { search, page, first, last } = listFilter(filters);
   const sort = filterValue(filters.ordem);
   const status = filterValue(filters.situacao);
-  let query = db.from("customers").select("id,name,phone,archived_at", { count: "exact" }).order("name", { ascending: sort !== "inversa" }).order("id").range(first, last);
+  let query = db.from("customers").select("id,name,archived_at", { count: "exact" }).order("name", { ascending: sort !== "inversa" }).order("id").range(first, last);
   if (search) query = query.ilike("name", searchPattern(search));
   if (status === "ativos") query = query.is("archived_at", null);
   if (status === "arquivados") query = query.not("archived_at", "is", null);
@@ -25,10 +25,10 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       </ListFilter>
       {error ? <p role="alert">Não foi possível carregar os clientes.</p> : (
         <>
-          <AdminTable label="Clientes" columns={["Cliente", "Telefone", "Situação"]} empty="Nenhum cliente encontrado com estes filtros."
+          <AdminTable label="Clientes" columns={["Cliente", "Situação"]} empty="Nenhum cliente encontrado com estes filtros."
             rows={(data ?? []).map((customer) => ({ id: customer.id, cells: [
               <Link className="text-link" href={"/admin/clientes/" + customer.id}>{customer.name}</Link>,
-              customer.phone, <span className="status-tag">{customer.archived_at ? "Arquivado" : "Ativo"}</span>,
+              <span className="status-tag">{customer.archived_at ? "Arquivado" : "Ativo"}</span>,
             ] }))} />
           <Pager path="/admin/clientes" filters={filters} page={page} count={count ?? 0} />
         </>

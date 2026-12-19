@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AdminTable, ListFilter, Pager, SortFilter, filterValue, listFilter, searchPattern, type Filters } from "../../../../components/admin/list";
+import { AdminTable, CustomerCell, ListFilter, Pager, SortFilter, filterValue, listFilter, orderListColumns, searchPattern, type Filters } from "../../../../components/admin/list";
 import { AdminPageHeader } from "../../../../components/admin/record-fields";
 import { operationQueues } from "../../../../lib/commercial";
 import { formatDate, isOrderStatus, statusLabels } from "../../../../lib/orders";
@@ -14,7 +14,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const from = filterValue(filters.de);
   const to = filterValue(filters.ate);
   const sort = filterValue(filters.ordem);
-  let query = db.from("service_orders").select("id,order_number,status,received_at", { count: "exact" }).order("received_at", { ascending: sort === "inversa" }).order("id").range(first, last);
+  let query = db.from("service_orders").select(orderListColumns, { count: "exact" }).order("received_at", { ascending: sort === "inversa" }).order("id").range(first, last);
   if (search) query = query.ilike("order_number", searchPattern(search));
   if (isOrderStatus(status)) query = query.eq("status", status);
   if (status === "abertas") query = query.not("status", "in", "(entregue,cancelado)");
@@ -26,9 +26,14 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     p_to: /^\d{4}-\d{2}-\d{2}$/.test(to) ? to : null,
     p_inverse: sort === "inversa", p_offset: first, p_limit: last - first + 1,
   });
-  const { data, count, error } = queueResult
-    ? { data: queueResult.data?.items, count: queueResult.data?.count, error: queueResult.error }
+  const queuedOrders = queueResult ? queueResult.data?.items ?? [] : [];
+  const result = queueResult
+    ? queuedOrders.length ? await db.from("service_orders").select(orderListColumns).in("id", queuedOrders.map((order) => order.id)) : null
     : await query;
+  const queuedById = new Map(result?.data?.map((order) => [order.id, order]));
+  const data = queueResult ? queuedOrders.flatMap(({ id }) => queuedById.get(id) ?? []) : result?.data ?? [];
+  const count = queueResult ? queueResult.data?.count : result?.count;
+  const error = (queueResult && queueResult.error) || result?.error;
 
   return (
     <>
@@ -49,9 +54,10 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       </ListFilter>
       {error ? <p role="alert">Não foi possível consultar as ordens. Confira o período.</p> : (
         <>
-          <AdminTable label="Ordens de serviço" columns={["Ordem", "Status", "Recebimento"]} empty="Nenhuma ordem encontrada com estes filtros."
-            rows={(data ?? []).map((order) => ({ id: order.id, cells: [
+          <AdminTable label="Ordens de serviço" columns={["Ordem", "Cliente", "Status", "Recebimento"]} empty="Nenhuma ordem encontrada com estes filtros."
+            rows={data.map((order) => ({ id: order.id, cells: [
               <Link className="text-link" href={"/admin/ordens/" + order.id}>{order.order_number}</Link>,
+              <CustomerCell customer={order.customer} />,
               <span className="status-tag" data-status={order.status}>{statusLabels[order.status]}</span>,
               formatDate(order.received_at),
             ] }))} />

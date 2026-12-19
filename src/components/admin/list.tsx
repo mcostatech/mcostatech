@@ -3,6 +3,11 @@ import type { ReactNode } from "react";
 
 export type Filters = Record<string, string | string[] | undefined>;
 export const pageSize = 20;
+export const orderListColumns = "id,order_number,status,received_at,customer:customers!service_orders_customer_id_fkey(id,name)";
+
+export function CustomerCell({ customer }: { customer: { id: string; name: string } | null | undefined }) {
+  return customer ? <Link className="text-link" href={`/admin/clientes/${customer.id}`}>{customer.name}</Link> : <span className="admin-muted">Vínculo indisponível</span>;
+}
 
 export function filterValue(value: string | string[] | undefined) {
   return typeof value === "string" ? value.trim().slice(0, 120) : "";
@@ -54,10 +59,10 @@ export function AdminTable({ label, columns, rows, empty }: {
 }) {
   if (!rows.length) return <p className="admin-empty">{empty}</p>;
   return <div className="admin-table-wrap">
-    <table className="admin-table" aria-label={label}>
-      <thead><tr>{columns.map((column) => <th scope="col" key={column}>{column}</th>)}</tr></thead>
-      <tbody>{rows.map(({ id, cells }) => <tr key={id}>{cells.map((cell, index) =>
-        <td key={columns[index]} data-label={columns[index]}>{cell}</td>)}</tr>)}</tbody>
+    <table className="admin-table" role="table" aria-label={label}>
+      <thead role="rowgroup"><tr role="row">{columns.map((column) => <th role="columnheader" scope="col" key={column}>{column}</th>)}</tr></thead>
+      <tbody role="rowgroup">{rows.map(({ id, cells }) => <tr role="row" key={id}>{cells.map((cell, index) =>
+        <td role="cell" key={columns[index]}><span aria-hidden="true" className="admin-cell-label">{columns[index]}</span><div>{cell}</div></td>)}</tr>)}</tbody>
     </table>
   </div>;
 }

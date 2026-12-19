@@ -1,15 +1,16 @@
 import { ActionForm } from "../../../components/admin/action-form";
+import { AuthCard } from "../../../components/admin/auth-card";
+import { PasswordField } from "../../../components/admin/password-field";
 import { requireAdmin } from "../../../lib/supabase/server";
 import { updatePassword } from "../auth-actions";
 
 export default async function ResetPage() {
   await requireAdmin();
   return (
-    <main className="container section access-page">
-      <h1>Redefinir senha</h1>
+    <AuthCard title="Redefinir senha" back={{ href: "/admin/login", label: "Voltar ao acesso administrativo" }}>
       <ActionForm action={updatePassword} label="Atualizar senha">
-        <label>Nova senha<input name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></label>
+        <PasswordField reset />
       </ActionForm>
-    </main>
+    </AuthCard>
   );
 }
