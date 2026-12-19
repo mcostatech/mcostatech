@@ -3,6 +3,7 @@
 import { useActionState, useId, useState, type ReactNode } from "react";
 import type { ActionState } from "../../lib/forms";
 import { orderShareMessage, orderWhatsApp } from "../../lib/contact";
+import { TrackingPinOutput } from "./tracking-pin-output";
 
 type Props = {
   action: (previous: ActionState, data: FormData) => Promise<ActionState>;
@@ -49,6 +50,7 @@ export function ActionForm({ action, label, children, confirm }: Props) {
         </button>
       </fieldset>
       {state.message && <p role={state.ok ? "status" : "alert"}>{state.message}</p>}
+      {state.trackingPin && <TrackingPinOutput key={state.trackingPin} pin={state.trackingPin} />}
       {state.code && (
         <div className="tracking-code">
           <label htmlFor={codeField}>{state.codePurpose === "decisao" ? "Código de decisão" : "Código de rastreamento"}</label>

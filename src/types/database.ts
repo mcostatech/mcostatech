@@ -146,11 +146,11 @@ export type Database = {
     Functions: {
       mct_is_admin: Rpc<Record<never, never>, boolean>;
       mct_find_order_customers: Rpc<{ p_query: string; p_cpf?: string }, OrderCustomer[]>;
-      mct_open_service_order: Rpc<{
+      mct_open_order_with_pin: Rpc<{
         p_request: string; p_customer: string | null; p_equipment: string | null;
         p_new_customer: CustomerInput | null; p_new_equipment: EquipmentInput | null;
-        p_intake: Record<string, string | null>; p_tracking_digest: string; p_sealed_code: string; p_accept_duplicate: boolean;
-      }, string>;
+        p_intake: Record<string, string | null>; p_tracking_digest: string; p_sealed_code: string; p_pin_digest: string; p_accept_duplicate: boolean;
+      }, { id: string; pinIssued: boolean }>;
       mct_update_order: Rpc<{
         p_order: string; p_diagnosis: string | null; p_tests: string | null;
         p_notes: string | null; p_expected: string | null; p_public: string | null;
@@ -159,11 +159,13 @@ export type Database = {
       mct_decide_quote: Rpc<{
         p_quote: string; p_decision: QuoteDecision; p_channel: string; p_reference: string; p_decided_at: string;
       }, undefined>;
-      mct_tracking_admin: Rpc<{ p_order: string }, { sealed: string | null; reference: string; blocked: boolean; expiresAt: string | null } | null>;
+      mct_tracking_admin: Rpc<{ p_order: string }, { sealed: string | null; reference: string; blocked: boolean; expiresAt: string | null;
+        codeDigest: string; pinVersion: string | null } | null>;
+      mct_reset_tracking_pin: Rpc<{ p_order: string; p_code_digest: string; p_pin_digest: string; p_previous: string | null }, boolean>;
       mct_preserve_tracking: Rpc<{ p_order: string; p_digest: string; p_sealed_code: string }, boolean>;
       mct_block_tracking: Rpc<{ p_order: string; p_reason: string }, boolean>;
       mct_limit_auth: Rpc<LookupArgs, boolean>;
-      mct_verify_tracking: Rpc<LookupArgs & { p_code: string; p_digits: string; p_remember: boolean }, { session: string | null; retryAfter: number }>;
+      mct_verify_tracking_pin: Rpc<LookupArgs & { p_code_digest: string; p_pin_digest: string; p_remember: boolean }, { session: string | null; retryAfter: number }>;
       mct_resume_tracking: Rpc<{ p_session: string; p_code: string; p_gateway: string }, boolean>;
       mct_close_tracking: Rpc<{ p_session: string; p_gateway: string }, undefined>;
       mct_portal_snapshot: Rpc<{ p_session: string; p_gateway: string }, TrackingResult | null>;

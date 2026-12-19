@@ -6,10 +6,12 @@ import { redirect } from "next/navigation";
 import { requestLabels } from "../../lib/commercial";
 import { idValue, textValue } from "../../lib/forms";
 import type { RequestKind } from "../../types/database";
-import { trackingCode, verificationDigits } from "../../lib/customer";
+import { trackingCode, trackingPin } from "../../lib/customer";
 import { gatewaySecret } from "../../lib/supabase/config";
 import { publicClient } from "../../lib/supabase/server";
 import { gatewayArgs } from "../../lib/supabase/gateway";
+import { trackingCodeDigest } from "../../lib/supabase/tracking-code";
+import { trackingPinConfigured, trackingPinDigest } from "../../lib/supabase/tracking-pin";
 import { rememberedTrackingSeconds, trackingCookie, trackingCookieOptions, trackingSession } from "../../lib/supabase/tracking";
 
 export type TrackingState = { message?: string; retryAt?: number };
@@ -44,17 +46,19 @@ function submittedCode(form: FormData, name: string) {
 export async function lookupOrder(_: TrackingState, form: FormData): Promise<TrackingState> {
   const db = publicClient();
   const gateway = await gatewayArgs();
-  if (!db || !gateway) return { message: "Consulta indisponível neste ambiente." };
+  if (!db || !gateway || !trackingPinConfigured()) return { message: "Consulta indisponível neste ambiente." };
   const failure = { message: "Não foi possível confirmar o acesso. Confira os dados e tente novamente." };
   const code = trackingCode(submittedCode(form, "code"));
-  const digits = form.get("digits");
+  const submittedPin = form.get("pin");
+  const pin = typeof submittedPin === "string" ? trackingPin(submittedPin) : null;
   const remember = form.get("remember") === "on";
-  if (!code || typeof digits !== "string" || !verificationDigits(digits)) return failure;
+  if (!code || !pin) return failure;
   let session: string;
 
   try {
-    const { data, error } = await db.rpc("mct_verify_tracking", {
-      ...gateway, p_code: code, p_digits: digits, p_remember: remember,
+    const digest = trackingCodeDigest(code);
+    const { data, error } = await db.rpc("mct_verify_tracking_pin", {
+      ...gateway, p_code_digest: digest, p_pin_digest: trackingPinDigest(digest, pin), p_remember: remember,
     });
     if (error || !data) return failure;
     if (data.retryAfter > 0) return {

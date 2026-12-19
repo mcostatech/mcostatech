@@ -8,7 +8,7 @@ import { isId } from "../../../../../lib/forms";
 import { availableStatuses, formatDate, formatMoney, quoteStatuses, statusLabels } from "../../../../../lib/orders";
 import { gatewaySecret } from "../../../../../lib/supabase/config";
 import { requireAdmin } from "../../../../../lib/supabase/server";
-import { blockTracking, changeStatus, createQuote, decideQuote, preserveTracking, rotateDecision, shareTracking, updateExposure, updateOrder } from "../../actions";
+import { blockTracking, changeStatus, createQuote, decideQuote, preserveTracking, resetTrackingPin, rotateDecision, shareTracking, updateExposure, updateOrder } from "../../actions";
 import { recordQuoteReceipt } from "../../commercial-actions";
 
 export default async function OrderPage({ params, searchParams }: {
@@ -197,7 +197,7 @@ export default async function OrderPage({ params, searchParams }: {
           {tracking.error ? <p role="alert">Dados de acompanhamento indisponíveis.</p> :
             tracking.data?.blocked ? <p role="status">Acesso bloqueado por segurança. Consulte o histórico da ordem.</p> :
             tracking.data?.sealed ? <>
-              <p>O código acompanha a ordem em todas as etapas. O cliente confirma os seis dígitos antes de ver os dados.</p>
+              <p>O link acompanha a ordem em todas as etapas. O cliente precisa do PIN fornecido separadamente.</p>
               <ActionForm action={shareTracking} label="Mostrar código e link">
                 <input type="hidden" name="id" value={id} />
               </ActionForm>
@@ -209,6 +209,13 @@ export default async function OrderPage({ params, searchParams }: {
                 <label>Código ou link original<input name="original_code" autoComplete="off" maxLength={300} required /></label>
               </ActionForm>
             </> : <p>Esta ordem ainda não possui um código cadastrado.</p>}
+          {tracking.data && !tracking.data.blocked && <details className="admin-details">
+            <summary>{tracking.data.pinVersion ? "Redefinir PIN de acesso" : "Gerar PIN de acesso"}</summary>
+            <ActionForm action={resetTrackingPin} label={tracking.data.pinVersion ? "Redefinir PIN" : "Gerar PIN"}
+              confirm="Emitir um PIN para esta ordem e encerrar as sessões anteriores? O link permanecerá o mesmo.">
+              <input type="hidden" name="id" value={id} />
+            </ActionForm>
+          </details>}
           {tracking.data && !tracking.data.blocked && <details className="admin-details">
             <summary>Bloquear acesso em caso de incidente</summary>
             <ActionForm action={blockTracking} label="Bloquear acompanhamento"

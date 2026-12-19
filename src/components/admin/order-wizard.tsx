@@ -1,10 +1,12 @@
 "use client";
 
 import { useActionState, useRef, useState, useTransition, type FormEvent } from "react";
+import Link from "next/link";
 import { createOrder, findOrderCustomers, findOrderEquipment } from "../../app/admin/(protected)/actions";
 import { normalizeCpf, normalizePhone } from "../../lib/customer";
 import { equipmentSpecFieldLength, equipmentSpecFields } from "../../lib/equipment-specs";
 import type { OrderCustomer, OrderEquipment } from "../../types/database";
+import { TrackingPinOutput } from "./tracking-pin-output";
 
 const steps = ["Cliente", "Equipamento", "Recebimento", "Revisão"] as const;
 const customerFields = [
@@ -100,6 +102,13 @@ export function OrderWizard({ request, initialCustomer, initialEquipment }: {
     if (phase === 1 && equipmentMode === "existing" && !equipment) return setFeedback("Selecione o equipamento para continuar.");
     changeStep(phase + 1);
   }
+
+  if (state.orderId) return <section className="admin-panel">
+    <h2 role="status">Ordem criada</h2>
+    {state.trackingPin ? <TrackingPinOutput pin={state.trackingPin} /> :
+      <p>Esta abertura já foi registrada. Se precisar de um novo PIN, emita-o no acompanhamento da ordem.</p>}
+    <Link className="btn btn--primary" href={`/admin/ordens/${state.orderId}?criada=1`}>Abrir ordem de serviço</Link>
+  </section>;
 
   return (
     <section className="admin-panel order-wizard" aria-labelledby="wizard-title">

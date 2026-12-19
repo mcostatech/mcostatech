@@ -17,8 +17,8 @@ export function normalizeCpf(value: string) {
   return check(9) && check(10) ? digits : null;
 }
 
-export function verificationDigits(value: string) {
-  return /^[0-9]{6}$/.test(value) ? value : null;
+export function trackingPin(value: string) {
+  return /^[0-9]{8}$/.test(value) ? value : null;
 }
 
 export function trackingCode(value: string) {

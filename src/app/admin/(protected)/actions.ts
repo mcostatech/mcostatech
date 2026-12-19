@@ -8,6 +8,7 @@ import { equipmentSpecFieldLength, equipmentSpecFields, equipmentSpecsLength, jo
 import { formatDate, isOrderStatus } from "../../../lib/orders";
 import { requireAdmin } from "../../../lib/supabase/server";
 import { openTrackingCode, sealTrackingCode } from "../../../lib/supabase/tracking-code";
+import { issueTrackingPin, trackingPinConfigured } from "../../../lib/supabase/tracking-pin";
 import type { CustomerInput, EquipmentInput, QuoteItemInput } from "../../../types/database";
 
 const invalid = { message: "Confira os dados informados e tente novamente." };
@@ -106,16 +107,17 @@ export async function updateEquipment(_: ActionState, form: FormData): Promise<A
 
 export async function createOrder(_: ActionState, form: FormData): Promise<ActionState> {
   const { db } = await requireAdmin();
-  let id: string;
+  if (!trackingPinConfigured()) return { message: "A emissão de PIN está indisponível neste ambiente." };
   try {
     const request = idValue(form, "request");
     const newCustomer = form.get("customer_mode") === "new";
     const newEquipment = form.get("equipment_mode") === "new";
     if (newCustomer && !newEquipment) return invalid;
     const { digest, sealed } = sealTrackingCode(request);
+    const issued = issueTrackingPin(digest);
     const equipment = newEquipment ? equipmentInput(form) : null;
     if (equipment) equipment.notes = null;
-    const { data, error } = await db.rpc("mct_open_service_order", {
+    const { data, error } = await db.rpc("mct_open_order_with_pin", {
       p_request: request,
       p_customer: newCustomer ? null : idValue(form, "customer"),
       p_equipment: newEquipment ? null : idValue(form, "equipment"),
@@ -131,21 +133,18 @@ export async function createOrder(_: ActionState, form: FormData): Promise<Actio
         received_on: dateValue(form, "received_on"),
         expected: dateValue(form, "expected"),
       },
-      p_tracking_digest: digest, p_sealed_code: sealed,
+      p_tracking_digest: digest, p_sealed_code: sealed, p_pin_digest: issued.digest,
       p_accept_duplicate: form.get("accept_duplicate") === "on",
     });
     if (error?.message === "possible_customer_duplicate") return {
       duplicate: true, message: "Há um cadastro semelhante. Volte à etapa Cliente para buscar o cadastro ou confirme que se trata de outra pessoa.",
     };
-    if (error?.message === "missing_verification_contact") return {
-      message: "Atualize o telefone com DDD ou o CPF do cliente antes de abrir a ordem.",
-    };
     if (error || !data) return rejected;
-    id = data;
+    revalidatePath("/admin/ordens");
+    return { ok: true, orderId: data.id, trackingPin: data.pinIssued ? issued.pin : undefined };
   } catch {
     return invalid;
   }
-  redirect("/admin/ordens/" + id + "?criada=1");
 }
 
 export async function findOrderCustomers(query: string) {
@@ -316,6 +315,25 @@ export async function preserveTracking(_: ActionState, form: FormData): Promise<
     if (!data) return { message: "O código informado não corresponde a um código ativo desta ordem." };
     revalidatePath("/admin/ordens/" + id);
     return { ok: true, message: "O mesmo código agora pode ser compartilhado novamente." };
+  } catch {
+    return invalid;
+  }
+}
+
+export async function resetTrackingPin(_: ActionState, form: FormData): Promise<ActionState> {
+  const { db } = await requireAdmin();
+  if (!trackingPinConfigured()) return { message: "A emissão de PIN está indisponível neste ambiente." };
+  try {
+    const order = idValue(form, "id");
+    const { data: credential } = await db.rpc("mct_tracking_admin", { p_order: order });
+    if (!credential?.codeDigest || credential.blocked) return rejected;
+    const issued = issueTrackingPin(credential.codeDigest);
+    const { data } = await db.rpc("mct_reset_tracking_pin", {
+      p_order: order, p_code_digest: credential.codeDigest, p_pin_digest: issued.digest, p_previous: credential.pinVersion,
+    });
+    if (!data) return { message: "O PIN não pôde ser emitido. Confira o acompanhamento e tente novamente." };
+    revalidatePath(`/admin/ordens/${order}`);
+    return { ok: true, trackingPin: issued.pin, message: "PIN emitido. As sessões anteriores foram encerradas." };
   } catch {
     return invalid;
   }

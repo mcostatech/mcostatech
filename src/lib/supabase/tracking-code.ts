@@ -8,13 +8,17 @@ function encryptionKey() {
   return Buffer.from(value, "hex");
 }
 
+export function trackingCodeDigest(code: string) {
+  return createHash("sha256").update(code).digest("hex");
+}
+
 export function sealTrackingCode(reference: string, code = randomBytes(18).toString("hex")) {
   const nonce = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", encryptionKey(), nonce);
   cipher.setAAD(Buffer.from("mcosta:tracking:v1:" + reference));
   const encrypted = Buffer.concat([cipher.update(code, "utf8"), cipher.final()]);
   const sealed = ["v1", nonce.toString("base64url"), cipher.getAuthTag().toString("base64url"), encrypted.toString("base64url")].join(".");
-  return { digest: createHash("sha256").update(code).digest("hex"), sealed };
+  return { digest: trackingCodeDigest(code), sealed };
 }
 
 export function openTrackingCode(sealed: string, reference: string) {

@@ -55,7 +55,7 @@ export function orderShareMessage(order: OrderShare, link: string) {
     "Ordem de serviço: " + order.number + "\nEquipamento: " + order.equipment + "\nRecebimento: " + order.received,
     "Acompanhe o atendimento, confira o diagnóstico e visualize o orçamento pelo nosso site.",
     link,
-    "Para acessar a ordem, informe os seis primeiros dígitos do CPF ou os seis últimos dígitos do WhatsApp cadastrado.",
+    "Para acessar a ordem, informe o PIN de oito dígitos fornecido separadamente pela MCosta Tech.",
     "Se precisar, estamos à disposição!\nMCosta Tech — Tecnologia que resolve.",
   ].join("\n\n");
 }

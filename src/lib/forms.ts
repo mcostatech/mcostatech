@@ -3,6 +3,7 @@ import type { OrderShare } from "./contact";
 export type ActionState = {
   message?: string; ok?: boolean; code?: string; codePurpose?: "consulta" | "decisao";
   duplicate?: boolean; share?: OrderShare;
+  trackingPin?: string; orderId?: string;
 };
 
 export function textValue(data: FormData, field: string, max: number, required = false) {
