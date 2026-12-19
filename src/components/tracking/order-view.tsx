@@ -165,7 +165,9 @@ export function OrderView({ order, preview = false }: { order: TrackingResult; p
         <p>MCosta Tech · {contact.region}</p>
         <nav className="order-actions print-hidden" aria-label="Links da ordem">
           {help && <a className="text-link" href={help} rel="noreferrer">Contato sobre esta ordem</a>}
-          <Link className="text-link" href="/">Página institucional</Link>
+          {/* A landing inicia outro documento, com sua política de scripts consentidos. */}
+          {// eslint-disable-next-line @next/next/no-html-link-for-pages
+          <a className="text-link" href="/">Página institucional</a>}
           <Link className="text-link" href="/privacidade">Privacidade</Link>
           {!preview && <form action={leaveTracking}><button type="submit" className="text-link">Encerrar consulta</button></form>}
         </nav>

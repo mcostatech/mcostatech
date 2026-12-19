@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { themeStorageKey } from "../lib/theme";
+import { initializeTheme } from "../lib/theme";
 import "@fontsource-variable/space-grotesk";
 import "../styles/variables.css";
 import "../styles/base.css";
@@ -21,16 +21,6 @@ export const viewport: Viewport = {
     { media: "(prefers-color-scheme: dark)", color: "#020817" },
   ],
 };
-
-// A escolha manual precisa ser aplicada antes de o navegador pintar a página.
-const initializeTheme = `
-  try {
-    const theme = localStorage.getItem(${JSON.stringify(themeStorageKey)});
-    if (theme === "dark" || theme === "light") {
-      document.documentElement.dataset.theme = theme;
-    }
-  } catch {}
-`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

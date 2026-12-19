@@ -1,10 +1,8 @@
 /* eslint-disable @next/next/no-img-element -- SVGs locais, servidos diretamente. */
 
-import Link from "next/link";
-
 export function SiteLogo({ href = "#inicio" }: { href?: string }) {
   return (
-    <Link className="logo" href={href} aria-label="MCosta Tech — início">
+    <a className="logo" href={href} aria-label="MCosta Tech — início">
       <img
         className="logo__img show-on-light"
         src="/assets/logo-tema-claro.svg"
@@ -19,6 +17,6 @@ export function SiteLogo({ href = "#inicio" }: { href?: string }) {
         width="132"
         height="28"
       />
-    </Link>
+    </a>
   );
 }
