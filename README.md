@@ -1,104 +1,56 @@
-# MCosta Tech — Landing Page
+# MCosta Tech
 
-## Sobre
+Landing page de manutenção e suporte em Sorocaba, painel administrativo de ordens de serviço e acompanhamento para clientes. O projeto usa Next.js 16.5.3, App Router, React, TypeScript, CSS e Node.js 24.
 
-Landing page institucional da **MCosta Tech**, empresa de suporte, manutenção
-e soluções em tecnologia para pessoas e pequenos negócios. Construída em
-HTML5, CSS3 e JavaScript puro (sem frameworks), mobile-first, com tema
-claro/escuro, formulário de contato validado e SEO on-page básico.
+## Executar localmente
 
-## Tecnologias
-
-- HTML5 semântico
-- CSS3 (Custom Properties, Grid, Flexbox, `clamp()`)
-- JavaScript ES6+ (módulos nativos, sem build step)
-
-Nenhuma dependência externa além das fontes do Google Fonts.
-
-## Estrutura do projeto
-
-```text
-mcosta-tech/
-├── src/
-│   ├── assets/
-│   │   ├── favicon.svg        (placeholder — ver "Antes de publicar")
-│   │   └── images/            (pasta para imagens reais, ex.: social-preview.jpg)
-│   │
-│   ├── styles/
-│   │   ├── variables.css      (tokens: cor, tipografia, espaçamento, tema)
-│   │   ├── base.css            (reset, tipografia base, acessibilidade)
-│   │   ├── layout.css          (container, grids, header/footer)
-│   │   ├── components.css      (botões, cartões, accordion, formulário...)
-│   │   └── sections.css        (estilos específicos de hero, sobre, CTA final)
-│   │
-│   └── js/
-│       ├── config.js           (dados de contato centralizados)
-│       ├── theme.js             (alternância de tema claro/escuro)
-│       ├── navigation.js        (menu mobile + barra fixa de CTA)
-│       ├── accordion.js         (FAQ acessível)
-│       ├── form.js              (validação do formulário + envio via mailto)
-│       └── main.js              (ponto de entrada; liga os módulos acima)
-│
-├── index.html
-└── README.md
+```sh
+npm ci
+npm run dev
 ```
 
-A pasta `src/assets/` está pronta para receber `logo.svg` quando o arquivo
-da logo oficial estiver disponível — veja a seção "Antes de publicar".
+Abra `http://localhost:3000`. A landing page é estática e funciona sem Supabase e GA4. As áreas operacionais mostram indisponibilidade ou exigem sessão até que o ambiente seja configurado.
 
-## Como executar localmente
+```sh
+npm run lint
+npm run typecheck
+node --test tests/rules.test.mjs
+npm run build
+npm start
+```
 
-Por usar módulos ES (`type="module"`), o navegador bloqueia o carregamento
-via `file://`. Use um servidor local simples, por exemplo:
+As verificações acima executam sem banco local. A integração usa somente o Supabase hospedado de desenvolvimento e dados sintéticos. Consulte [testes e evidências](docs/TESTES.md).
 
-- **VS Code**: extensão *Live Server* → botão "Go Live"
-- **Node.js**: `npx serve .` na raiz do projeto
-- **Python**: `python3 -m http.server` na raiz do projeto
+## Rotas e arquivos
 
-Depois acesse `http://localhost:<porta>`.
+| Caminho | Finalidade |
+| --- | --- |
+| `/` | Landing, contatos e avaliações no Google |
+| `/privacidade` | Minuta para revisão do responsável |
+| `/rastreamento` | Consulta pelo código permanente e PIN de oito dígitos |
+| `/rastreamento/acesso` e `/rastreamento/ordem` | Verificação pelo link individual e visualização com sessão restrita |
+| `/admin` | Sessão SSR, painel, clientes, equipamentos, ordens, termos e comunicados |
+| `src/components`, `src/lib`, `src/styles` | Interface, regras compartilhadas e identidade visual |
+| `supabase/migrations` | Modelo PostgreSQL, RLS, credenciais e operações versionadas |
+| `tests` | Regras unitárias, PostgreSQL em memória e testes no navegador |
 
-## Tema claro/escuro
+## Operação
 
-O tema segue a preferência do sistema (`prefers-color-scheme`) por padrão.
-Ao clicar no botão de alternância, a escolha manual é salva em
-`localStorage` e passa a ter prioridade sobre a preferência do sistema. Um
-pequeno script inline no `<head>` aplica essa escolha salva antes da
-primeira renderização, evitando o flash do tema errado.
+Os dados comerciais e as mensagens de WhatsApp estão em `src/lib/contact.ts`. A seção de avaliações abre o Perfil da Empresa. Avaliações autorizadas podem ser cadastradas em `src/components/reviews.tsx`, passando identificação permitida, nota, comentário, referência e data quando disponível.
 
-## Formulário
+Em **Ordens → Nova ordem de serviço**, o administrador seleciona ou cadastra cliente e equipamento, registra o recebimento e revisa os dados. A confirmação cria a ordem, o código permanente e o PIN em uma transação. Copie o PIN da confirmação e entregue-o separadamente do link. Na ordem, **Acompanhamento do cliente** oferece o mesmo link e a redefinição do PIN. A prévia e a impressão A4 usam somente os dados autorizados.
 
-O formulário de contato faz validação 100% no front-end (HTML5 + JS) e,
-hoje, sem backend: ao enviar, ele abre o cliente de e-mail do usuário
-(`mailto:`) já com os dados preenchidos, endereçado para
-`mcostatech@hotmail.com`.
+O cadastro manual aceita tipo, fabricante, modelo, série, processador, memória RAM, armazenamento, placa de vídeo, sistema operacional e outras especificações. A busca automática de especificações foi cancelada.
 
-Para trocar por um envio real (API própria, Formspree, EmailJS, Netlify
-Forms etc.), edite apenas a função `sendViaMailto` em `src/js/form.js` —
-ela já está isolada e comentada como ponto de integração. O restante do
-formulário (validação, mensagens de sucesso/erro) não precisa mudar.
+O cliente informa o PIN de oito dígitos. A sessão fica restrita à ordem e dura até 30 minutos, ou até 24 horas mediante escolha explícita. Aprovar ou recusar orçamento exige o código temporário separado, além da confirmação da versão e dos termos.
 
-## Deploy
+O arquivo `.env.example` lista as variáveis públicas e as credenciais técnicas exclusivas do servidor. O GA4 só é carregado na página inicial após aceite. O domínio canônico é `https://mcostatech.com.br/`.
 
-O projeto é 100% estático — basta publicar a pasta inteira. Algumas opções
-gratuitas:
+## Documentação
 
-- **GitHub Pages**: subir o repositório e ativar Pages apontando para a
-  branch principal
-- **Cloudflare Pages**, **Netlify** ou **Vercel**: conectar o repositório
-  e usar o deploy padrão para site estático (sem comando de build)
-
-Nenhuma plataforma é obrigatória — qualquer hospedagem de arquivos
-estáticos funciona.
-
-## Evolução futura
-
-A arquitetura foi pensada para crescer sem precisar refazer a identidade
-do site:
-
-- Integração real do WhatsApp e de um backend de formulário
-- Analytics (o `<head>` já indica, em comentário, onde adicionar scripts de medição quando necessário)
-- Depoimentos reais na seção "Avaliações" (hoje com placeholder honesto)
-- Páginas individuais por serviço
-- Blog
-- Seção dedicada e mais completa para pequenos negócios
-- SEO local mais avançado assim que houver endereço/telefone públicos
+- [Arquitetura e banco de dados](docs/ARQUITETURA.md)
+- [Operação e condições comerciais](docs/OPERACAO.md)
+- [Configuração e publicação](docs/PUBLICACAO.md)
+- [Segurança e privacidade](docs/SEGURANCA.md)
+- [Backup e recuperação](docs/BACKUP-E-RECUPERACAO.md)
+- [Testes e manutenção](docs/TESTES.md)

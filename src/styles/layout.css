@@ -61,8 +61,12 @@
 }
 
 .grid--4 {
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+
+.service-grid { grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 640px) { .service-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1080px) { .service-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
 @media (min-width: 640px) {
   .grid--2 {
@@ -109,6 +113,7 @@
 
 .hero__inner {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-xl);
   align-items: center;
 }
@@ -123,26 +128,11 @@
 .process {
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
 }
 
 @media (min-width: 900px) {
   .process {
     flex-direction: row;
-    gap: var(--space-sm);
-  }
-}
-
-/* ===== Contato ===== */
-.contact-grid {
-  display: grid;
-  gap: var(--space-lg);
-}
-
-@media (min-width: 900px) {
-  .contact-grid {
-    grid-template-columns: 0.9fr 1.1fr;
-    align-items: start;
   }
 }
 
@@ -172,9 +162,21 @@
   gap: var(--space-sm) var(--space-md);
 }
 
+.site-footer__slogan {
+  color: var(--color-text-muted);
+  font-size: var(--fs-sm);
+  margin-top: var(--space-2xs);
+}
+
+.site-footer__credits {
+  margin-top: var(--space-md);
+  color: var(--color-text-muted);
+  font-size: var(--fs-xs);
+}
+
 /* Reserva espaço para a barra fixa mobile não sobrepor o rodapé/formulário */
 @media (max-width: 767px) {
-  body {
+  body:has(.mobile-cta-bar) {
     padding-bottom: 4.25rem;
   }
 
